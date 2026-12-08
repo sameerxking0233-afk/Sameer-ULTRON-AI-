@@ -1,0 +1,53 @@
+import os
+from pathlib import Path
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+load_dotenv(BASE_DIR / ".env")
+
+
+def _num(name, default, cast=float):
+    try:
+        return cast(os.getenv(name, str(default)))
+    except ValueError:
+        return cast(default)
+
+
+def _bool(name, default):
+    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+
+
+def _s(name, default=""):
+    return os.getenv(name, default).strip()
+
+
+class Settings:
+    def __init__(self):
+        self.xai_api_key = _s("XAI_API_KEY")
+        self.grok_model = _s("GROK_MODEL")
+        self.xai_base_url = _s("XAI_BASE_URL", "https://api.x.ai/v1").rstrip("/")
+
+        self.el_api_key = _s("ELEVENLABS_API_KEY")
+        self.el_voice_id = _s("ELEVENLABS_VOICE_ID")
+        self.el_model_id = _s("ELEVENLABS_MODEL_ID", "eleven_multilingual_v2")
+        self.el_output_format = _s("ELEVENLABS_OUTPUT_FORMAT", "mp3_44100_128")
+        self.el_stability = _num("ELEVENLABS_STABILITY", 0.5)
+        self.el_similarity = _num("ELEVENLABS_SIMILARITY", 0.75)
+        self.el_speed = _num("ELEVENLABS_SPEED", 1.0)
+        self.el_base_url = "https://api.elevenlabs.io/v1"
+
+        self.app_token = _s("ULTRON_APP_TOKEN")
+        self.rate_limit_per_min = _num("RATE_LIMIT_PER_MIN", 30, int)
+        self.http_timeout = _num("HTTP_TIMEOUT", 60, float)
+        self.max_retries = _num("MAX_RETRIES", 2, int)
+        self.history_limit = _num("HISTORY_LIMIT", 20, int)
+        self.store_history = _bool("STORE_HISTORY", True)
+        self.tts_max_chars = _num("TTS_MAX_CHARS", 2500, int)
+        self.log_level = _s("LOG_LEVEL", "INFO").upper()
+
+        self.cache_dir = BASE_DIR / "data" / "tts_cache"
+        self.max_cache_files = 200
+        self.db_path = BASE_DIR / "data" / "ultron.db"
+
+
+settings = Settings()
