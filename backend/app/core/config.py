@@ -25,6 +25,8 @@ class Settings:
     def __init__(self):
         self.xai_api_key = _s("XAI_API_KEY")
         self.grok_model = _s("GROK_MODEL")
+        self.gemini_api_key = _s("GEMINI_API_KEY")
+        self.gemini_model = _s("GEMINI_MODEL", "gemini-2.5-flash")
         self.xai_base_url = _s("XAI_BASE_URL", "https://api.x.ai/v1").rstrip("/")
 
         self.el_api_key = _s("ELEVENLABS_API_KEY")

@@ -4,3 +4,30 @@ backend/data/
 __pycache__/
 *.pyc
 *.log
+
+# Android build files
+.gradle/
+build/
+local.properties
+
+# Python and ULTRON secrets
+__pycache__/
+*.pyc
+backend/.ultron_token
+
+# Backup files
+*.backup
+
+# Build files
+.gradle/
+build/
+local.properties
+
+# Secrets
+backend/.env
+backend/.ultron_token
+
+# Backups and Python cache
+*.backup
+__pycache__/
+*.pyc

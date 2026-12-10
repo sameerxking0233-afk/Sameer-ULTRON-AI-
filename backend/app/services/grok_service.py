@@ -8,7 +8,7 @@ import httpx
 from ..core.config import settings
 from ..core.utils import retry_delay
 
-log = logging.getLogger("ultron.grok")
+log = logging.getLogger("ultron.gemini")
 RETRY = {429, 500, 502, 503, 504}
 
 SYSTEM_PROMPT = (
@@ -42,20 +42,52 @@ def _err_text(text: str) -> str:
 
 
 class GrokService:
+    BASE_URL = "https://generativelanguage.googleapis.com/v1beta"
+
     def _check(self):
-        if not settings.xai_api_key:
-            raise GrokError("XAI_API_KEY is not set", 503)
-        if not settings.grok_model:
-            raise GrokError("GROK_MODEL is not set. Call GET /api/models and put a model id in .env", 503)
+        if not settings.gemini_api_key:
+            raise GrokError("GEMINI_API_KEY is not set", 503)
+        if not settings.gemini_model:
+            raise GrokError("GEMINI_MODEL is not set", 503)
+
+    def _url(self):
+        return (
+            f"{self.BASE_URL}/models/"
+            f"{settings.gemini_model}:generateContent"
+        )
 
     def _headers(self):
-        return {"Authorization": f"Bearer {settings.xai_api_key}", "Content-Type": "application/json"}
-
-    def _payload(self, messages: List[Dict], stream: bool):
         return {
-            "model": settings.grok_model,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT}] + messages,
-            "stream": stream,
+            "x-goog-api-key": settings.gemini_api_key,
+            "Content-Type": "application/json",
+        }
+
+    def _payload(self, messages: List[Dict]):
+        contents = []
+        system_parts = [SYSTEM_PROMPT]
+
+        for msg in messages:
+            role = msg.get("role", "user")
+            content = str(msg.get("content", ""))
+
+            if role == "system":
+                system_parts.append(content)
+                continue
+
+            contents.append({
+                "role": "model" if role == "assistant" else "user",
+                "parts": [{"text": content}],
+            })
+
+        return {
+            "systemInstruction": {
+                "parts": [{"text": "\n".join(system_parts)}]
+            },
+            "contents": contents,
+            "generationConfig": {
+                "temperature": 0.7,
+                "maxOutputTokens": 1024,
+            },
         }
 
     def _timeout(self):
@@ -63,74 +95,115 @@ class GrokService:
 
     async def complete(self, messages: List[Dict]) -> str:
         self._check()
-        url = f"{settings.xai_base_url}/chat/completions"
-        last = GrokError("Unknown error")
+        url = self._url()
+        last = GrokError("Unknown Gemini error")
+
         async with httpx.AsyncClient(timeout=self._timeout()) as client:
             for attempt in range(settings.max_retries + 1):
-                delay = float(2 ** attempt)
                 try:
-                    r = await client.post(url, headers=self._headers(), json=self._payload(messages, False))
+                    r = await client.post(
+                        url,
+                        headers=self._headers(),
+                        json=self._payload(messages),
+                    )
                 except (httpx.TimeoutException, httpx.TransportError) as e:
-                    last = GrokError(f"Network error talking to xAI ({type(e).__name__})", 504)
+                    last = GrokError(
+                        f"Network error talking to Gemini ({type(e).__name__})",
+                        504,
+                    )
                 else:
                     if r.status_code == 200:
                         try:
-                            return r.json()["choices"][0]["message"]["content"].strip()
+                            data = r.json()
+                            return data["candidates"][0]["content"]["parts"][0]["text"].strip()
                         except (KeyError, IndexError, TypeError, ValueError):
-                            raise GrokError("Unexpected response format from xAI", 502)
-                    msg = f"xAI error {r.status_code}: {_err_text(r.text)}"
+                            raise GrokError("Unexpected response format from Gemini", 502)
+
+                    msg = f"Gemini error {r.status_code}: {_err_text(r.text)}"
                     if r.status_code not in RETRY:
-                        raise GrokError(msg, 429 if r.status_code == 429 else 502)
-                    last = GrokError(msg, 429 if r.status_code == 429 else 502)
+                        raise GrokError(
+                            msg, 429 if r.status_code == 429 else 502
+                        )
+                    last = GrokError(
+                        msg, 429 if r.status_code == 429 else 502
+                    )
                     delay = retry_delay(r, attempt)
+
                 if attempt < settings.max_retries:
-                    log.warning("xAI retry %d: %s", attempt + 1, last)
-                    await asyncio.sleep(delay)
+                    log.warning("Gemini retry %d: %s", attempt + 1, last)
+                    await asyncio.sleep(
+                        retry_delay(r, attempt) if "r" in locals() else 2 ** attempt
+                    )
+
         raise last
 
     async def stream(self, messages: List[Dict]) -> AsyncIterator[str]:
         self._check()
-        url = f"{settings.xai_base_url}/chat/completions"
+        url = self._url().replace(":generateContent", ":streamGenerateContent?alt=sse")
         started = False
+
         async with httpx.AsyncClient(timeout=self._timeout()) as client:
             for attempt in range(settings.max_retries + 1):
                 try:
-                    async with client.stream("POST", url, headers=self._headers(),
-                                             json=self._payload(messages, True)) as r:
+                    async with client.stream(
+                        "POST",
+                        url,
+                        headers=self._headers(),
+                        json=self._payload(messages),
+                    ) as r:
                         if r.status_code != 200:
                             body = (await r.aread()).decode("utf-8", "ignore")
                             if r.status_code in RETRY and attempt < settings.max_retries:
-                                await asyncio.sleep(retry_delay(r, attempt))
+                                await asyncio.sleep(2 ** attempt)
                                 continue
-                            raise GrokError(f"xAI error {r.status_code}: {_err_text(body)}",
-                                            429 if r.status_code == 429 else 502)
+                            raise GrokError(
+                                f"Gemini error {r.status_code}: {_err_text(body)}",
+                                429 if r.status_code == 429 else 502,
+                            )
+
                         async for line in r.aiter_lines():
                             if not line.startswith("data:"):
                                 continue
-                            chunk = line[5:].strip()
-                            if chunk == "[DONE]":
-                                return
                             try:
-                                delta = json.loads(chunk)["choices"][0]["delta"].get("content")
+                                data = json.loads(line[5:].strip())
+                                parts = data["candidates"][0]["content"]["parts"]
+                                for part in parts:
+                                    delta = part.get("text")
+                                    if delta:
+                                        started = True
+                                        yield delta
                             except (ValueError, KeyError, IndexError, TypeError):
                                 continue
-                            if delta:
-                                started = True
-                                yield delta
                         return
+
                 except (httpx.TimeoutException, httpx.TransportError) as e:
                     if started or attempt >= settings.max_retries:
-                        raise GrokError(f"Network error talking to xAI ({type(e).__name__})", 504)
+                        raise GrokError(
+                            f"Network error talking to Gemini ({type(e).__name__})",
+                            504,
+                        )
                     await asyncio.sleep(2 ** attempt)
 
     async def list_models(self) -> List[str]:
-        if not settings.xai_api_key:
-            raise GrokError("XAI_API_KEY is not set", 503)
+        self._check()
+        url = f"{self.BASE_URL}/models"
         try:
             async with httpx.AsyncClient(timeout=self._timeout()) as client:
-                r = await client.get(f"{settings.xai_base_url}/models", headers=self._headers())
+                r = await client.get(url, headers=self._headers())
         except (httpx.TimeoutException, httpx.TransportError) as e:
-            raise GrokError(f"Network error talking to xAI ({type(e).__name__})", 504)
+            raise GrokError(
+                f"Network error talking to Gemini ({type(e).__name__})", 504
+            )
+
         if r.status_code != 200:
-            raise GrokError(f"xAI error {r.status_code}: {_err_text(r.text)}", 502)
-        return [m.get("id") for m in r.json().get("data", []) if m.get("id")]
+            raise GrokError(
+                f"Gemini error {r.status_code}: {_err_text(r.text)}",
+                429 if r.status_code == 429 else 502,
+            )
+
+        return [
+            m.get("name", "").replace("models/", "")
+            for m in r.json().get("models", [])
+            if m.get("name")
+            and "generateContent" in m.get("supportedGenerationMethods", [])
+        ]

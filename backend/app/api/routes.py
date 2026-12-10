@@ -27,8 +27,8 @@ auth = [Depends(require_auth)]
 async def health():
     return {
         "status": "ok",
-        "grok_configured": bool(settings.xai_api_key),
-        "grok_model_set": bool(settings.grok_model),
+        "gemini_configured": bool(settings.gemini_api_key),
+        "gemini_model_set": bool(settings.gemini_model),
         "elevenlabs_configured": eleven.configured(),
         "auth_configured": bool(settings.app_token),
     }
@@ -39,10 +39,10 @@ async def status():
     out = {}
     try:
         ids = await grok.list_models()
-        out["grok"] = {"ok": True,
-                       "model_available": (settings.grok_model in ids) if settings.grok_model else None}
+        out["gemini"] = {"ok": True,
+                         "model_available": (settings.gemini_model in ids) if settings.gemini_model else None}
     except GrokError as e:
-        out["grok"] = {"ok": False, "error": str(e)}
+        out["gemini"] = {"ok": False, "error": str(e)}
     out["elevenlabs"] = await eleven.ping()
     return out
 

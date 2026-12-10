@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050505">
+<title>ULTRON AI</title>
+<style>
+:root{--bg:#050505;--panel:#0e0a0a;--line:#3a0f0f;--red:#ff1e1e;--dim:#a33;--txt:#f1dede;--me:#1a0d0d}
+*{box-sizing:border-box;margin:0}
+html,body{height:100%;background:var(--bg);color:var(--txt);font:16px/1.45 system-ui,sans-serif}
+body{display:flex;flex-direction:column;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.eye{width:14px;height:14px;border-radius:50%;background:var(--red);box-shadow:0 0 14px 4px #f00a;animation:p 2.4s ease-in-out infinite}
+.busy .eye{animation-duration:.5s}
+@keyframes p{50%{opacity:.35;box-shadow:0 0 4px 1px #f006}}
+h1{font-size:18px;letter-spacing:.2em;font-weight:700;flex:1}
+button{font:inherit;color:var(--txt);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:86%;padding:10px 13px;border-radius:12px;white-space:pre-wrap;word-break:break-word}
+.me{align-self:flex-end;background:var(--me);border:1px solid var(--line)}
+.ai{align-self:flex-start;background:var(--panel);border-left:3px solid var(--red)}
+.err{align-self:center;color:#ff8a8a;font-size:14px;text-align:center}
+.empty{margin:auto;color:var(--dim);text-align:center}
+form{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);align-items:flex-end}
+textarea{flex:1;resize:none;max-height:120px;background:var(--panel);color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit}
+#mic.on{background:var(--red);color:#000}
+#send{background:var(--red);color:#000;font-weight:700;border-color:var(--red)}
+dialog{background:var(--panel);color:var(--txt);border:1px solid var(--red);border-radius:14px;padding:18px;width:min(92vw,420px)}
+dialog::backdrop{background:#000b}
+label{display:block;margin:10px 0 4px;font-size:14px;color:var(--dim)}
+input{width:100%;background:#000;color:var(--txt);border:1px solid var(--line);border-radius:8px;padding:9px;font:inherit}
+.row{display:flex;gap:8px;margin-top:14px;justify-content:flex-end}
+.chk{display:flex;gap:8px;align-items:center;margin-top:12px}.chk input{width:auto}
+@media(prefers-reduced-motion:reduce){.eye{animation:none}}
+#df{display:block;border:0;padding:0}</style>
+</head>
+<body>
+<header id="top"><span class="eye"></span><h1>ULTRON</h1><button id="stat">Status</button><button id="cfg">Settings</button></header>
+<main id="log" aria-live="polite"><p class="empty" id="empty">Settings में टोकन डालो, फिर बोलो या लिखो।</p></main>
+<form id="f">
+<button type="button" id="mic" aria-label="बोलकर लिखो">Mic</button>
+<textarea id="t" rows="1" placeholder="ULTRON से बात करो"></textarea>
+<button id="send">Send</button>
+</form>
+<dialog id="d"><form method="dialog" id="df">
+<label for="tok">टोकन (X-Ultron-Token)</label><input id="tok" type="password" autocomplete="off">
+<label for="base">सर्वर का पता (खाली = यही सर्वर)</label><input id="base" placeholder="http://127.0.0.1:8000">
+<label for="sid">Session</label><input id="sid">
+<div class="chk"><input type="checkbox" id="speak"><label for="speak" style="margin:0">जवाब आवाज़ में सुनाओ</label></div>
+<div class="row"><button value="x">Cancel</button><button id="save" value="ok" style="background:var(--red);color:#000">Save</button></div>
+</form></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const S={get(k,d){try{return localStorage.getItem(k)??d}catch{return d}},set(k,v){try{localStorage.setItem(k,v)}catch{}}};
+const cfg=()=>({tok:S.get('tok',''),base:(S.get('base','')||'').replace(/\/$/,''),sid:S.get('sid','default'),speak:S.get('speak','1')==='1'});
+function add(cls,txt){$('empty')?.remove();const e=document.createElement('div');e.className='m '+cls;e.textContent=txt;$('log').append(e);$('log').scrollTop=1e9;return e}
+function err(t){const e=add('err',t);e.className='err'}
+async function api(path,opt={}){const c=cfg();if(!c.tok)throw new Error('पहले Settings में टोकन डालो।');
+ const r=await fetch(c.base+path,{...opt,headers:{'Content-Type':'application/json','X-Ultron-Token':c.tok,...(opt.headers||{})}});
+ if(!r.ok){let d='';try{d=(await r.json()).detail}catch{}if(typeof d!=='string')d=JSON.stringify(d);
+  throw new Error(r.status===401?'टोकन गलत है (401)।':`एरर ${r.status}: ${d}`)}
+ return r}
+const pick=(o,ks)=>{for(const k of ks)if(typeof o?.[k]==='string'&&o[k])return o[k]};
+let au;
+function play(src){try{au?.pause();au=new Audio(src);au.play().catch(()=>err('आवाज़ चलाने के लिए स्क्रीन पर एक बार दबाओ।'))}catch{}}
+async function send(text){
+ const c=cfg();add('me',text);$('top').classList.add('busy');
+ try{
+  const r=await api(c.speak?'/api/voice':'/api/chat',{method:'POST',body:JSON.stringify(c.speak?{text,session_id:c.sid,speak:true}:{text,session_id:c.sid})});
+  const ct=r.headers.get('content-type')||'';
+  if(ct.startsWith('audio/')){play(URL.createObjectURL(await r.blob()));add('ai','(आवाज़ में जवाब)');return}
+  const j=await r.json();
+  add('ai',pick(j,['reply','response','answer','text','message','content'])||JSON.stringify(j));
+  const a=pick(j,['audio_base64','audio_b64','audio']);
+  if(a)play(a.startsWith('data:')||a.startsWith('http')?a:'data:audio/mpeg;base64,'+a);
+ }catch(e){err(e.message)}finally{$('top').classList.remove('busy')}}
+$('f').onsubmit=e=>{e.preventDefault();const v=$('t').value.trim();if(!v)return;$('t').value='';send(v)};
+$('t').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('f').requestSubmit()}};
+$('stat').onclick=async()=>{try{const j=await(await api('/api/status')).json();
+ add('ai',Object.entries(j).map(([k,v])=>k+': '+(v.ok?'चालू':'गड़बड़ - '+v.error)).join('\n'))}catch(e){err(e.message)}};
+$('cfg').onclick=()=>{const c=cfg();$('tok').value=c.tok;$('base').value=c.base;$('sid').value=c.sid;$('speak').checked=c.speak;$('d').showModal()};
+$('df').onsubmit=e=>{if(e.submitter?.value==='ok'){S.set('tok',$('tok').value.trim());S.set('base',$('base').value.trim());S.set('sid',$('sid').value.trim()||'default');S.set('speak',$('speak').checked?'1':'0')}};
+const SR=window.SpeechRecognition||window.webkitSpeechRecognition;let rec;
+$('mic').onclick=()=>{if(!SR)return err('इस ब्राउज़र में बोलकर लिखना नहीं है। Chrome में खोलो।');
+ if(rec){rec.stop();return}
+ rec=new SR();rec.lang='hi-IN';rec.interimResults=false;$('mic').classList.add('on');
+ rec.onresult=e=>{const v=e.results[0][0].transcript;$('t').value=v;$('f').requestSubmit()};
+ rec.onerror=()=>err('माइक की अनुमति दो।');rec.onend=()=>{rec=null;$('mic').classList.remove('on')};rec.start()};
+if(!cfg().tok)setTimeout(()=>$('cfg').click(),300);
+</script>
+</body>
+</html>
