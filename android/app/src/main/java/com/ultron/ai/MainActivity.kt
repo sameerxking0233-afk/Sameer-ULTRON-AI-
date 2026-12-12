@@ -43,6 +43,8 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         c.drawText(value, x, y, p)
     }
 
+    private val entryStartedAt = System.currentTimeMillis()
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val t = System.currentTimeMillis() / 1000f
@@ -55,6 +57,46 @@ class UltronDashboard(context: android.content.Context) : View(context) {
             (width / scale - 1600f) / 2f,
             (height / scale - 900f) / 2f
         )
+        val entryMs = System.currentTimeMillis() - entryStartedAt
+        if (entryMs < 6000L) {
+            val progress = (entryMs / 6000f).coerceIn(0f, 1f)
+            val reveal = ((progress - 0.18f) / 0.55f).coerceIn(0f, 1f)
+            val glow = (sin(t * 5f) + 1f) / 2f
+            canvas.drawColor(Color.BLACK)
+            p.shader = null
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 4f
+            p.color = Color.argb((100 + glow * 130).toInt(), 255, 20, 30)
+            val radius = 90f + progress * 310f
+            canvas.drawCircle(800f, 440f, radius, p)
+            canvas.save()
+            canvas.rotate(t * 65f, 800f, 440f)
+            canvas.drawArc(RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius), 15f, 75f, false, p)
+            canvas.drawArc(RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius), 195f, 75f, false, p)
+            canvas.restore()
+            val bitmap = robotBitmap
+            if (bitmap != null && reveal > 0f) {
+                val w = 590f * (0.82f + reveal * 0.18f)
+                val h = w * bitmap.height / bitmap.width
+                p.style = Paint.Style.FILL
+                p.alpha = (reveal * 255).toInt()
+                p.isFilterBitmap = true
+                canvas.drawBitmap(bitmap, null, RectF(800f-w/2f, 440f-h/2f, 800f+w/2f, 440f+h/2f), p)
+                p.alpha = 255
+            }
+            p.shader = null
+            p.style = Paint.Style.FILL
+            p.color = Color.argb(180, 255, 20, 30)
+            val scanY = 150f + ((entryMs % 1800L) / 1800f) * 600f
+            canvas.drawRect(480f, scanY, 1120f, scanY + 3f, p)
+            text(canvas, "ULTRON SYSTEM INITIALIZING", 525f, 790f, 24f, red, true)
+            text(canvas, "NEURAL CORE  •  POWERING ON", 565f, 830f, 17f, white)
+            text(canvas, "PLEASE WAIT", 730f, 870f, 15f, red, true)
+            canvas.restoreToCount(save)
+            postInvalidateDelayed(33)
+            return
+        }
+
         canvas.drawColor(dark)
 
         // Futuristic background rings
@@ -130,6 +172,7 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         text(canvas, "I AM ULTRON", 700f, 845f, 25f, red, true)
         text(canvas, "LISTENING  •  THINKING  •  RESPONDING",
             560f, 875f, 15f, Color.rgb(160, 150, 155))
+
 
         canvas.restoreToCount(save)
         postInvalidateDelayed(33)
