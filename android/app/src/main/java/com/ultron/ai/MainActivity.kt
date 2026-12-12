@@ -4,71 +4,270 @@ import android.app.Activity
 import android.os.Bundle
 import android.content.pm.ActivityInfo
 import android.graphics.*
-import android.view.*
-import android.widget.Toast
+import android.view.View
 import kotlin.math.*
 
 class MainActivity : Activity() {
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        window.statusBarColor = Color.rgb(8, 5, 8)
-        window.navigationBarColor = Color.rgb(8, 5, 8)
+        window.statusBarColor = Color.BLACK
+        window.navigationBarColor = Color.BLACK
         window.decorView.systemUiVisibility =
             View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-
         setContentView(UltronDashboard(this))
     }
 }
 
 class UltronDashboard(context: android.content.Context) : View(context) {
-
-    private val red = Color.rgb(255, 55, 55)
-    private val white = Color.rgb(235, 235, 240)
-    private val muted = Color.rgb(150, 145, 150)
-    private val bg = Color.rgb(8, 7, 10)
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val red = Color.rgb(255, 25, 35)
+    private val white = Color.rgb(240, 240, 245)
+    private val dark = Color.rgb(5, 6, 10)
 
-    private fun text(c: Canvas, s: String, x: Float, y: Float,
-                     size: Float, color: Int = white, bold: Boolean = false) {
+    private fun text(c: Canvas, value: String, x: Float, y: Float,
+                     size: Float, color: Int, bold: Boolean = false) {
+        p.shader = null
+        p.style = Paint.Style.FILL
         p.color = color
         p.textSize = size
-        p.typeface = if (bold) Typeface.create("sans-serif", Typeface.BOLD)
-                     else Typeface.create("sans-serif", Typeface.NORMAL)
-        p.style = Paint.Style.FILL
-        c.drawText(s, x, y, p)
+        p.typeface = Typeface.create(
+            "sans-serif", if (bold) Typeface.BOLD else Typeface.NORMAL
+        )
+        c.drawText(value, x, y, p)
     }
 
-    private fun panel(c: Canvas, x: Float, y: Float, w: Float, h: Float) {
-        p.color = Color.argb(185, 17, 15, 19)
+    private fun metal(c: Canvas, path: Path, top: Int, middle: Int, bottom: Int) {
+        p.shader = LinearGradient(
+            0f, 170f, 0f, 780f,
+            intArrayOf(top, middle, bottom),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP
+        )
         p.style = Paint.Style.FILL
-        c.drawRoundRect(x, y, x+w, y+h, 13f, 13f, p)
-
-        p.color = Color.argb(170, 115, 48, 55)
+        c.drawPath(path, p)
+        p.shader = null
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 1.3f
-        c.drawRoundRect(x, y, x+w, y+h, 13f, 13f, p)
+        p.strokeWidth = 3f
+        p.color = Color.argb(150, 190, 190, 205)
+        c.drawPath(path, p)
         p.style = Paint.Style.FILL
-
-        p.color = red
-        c.drawRect(x+12, y+13, x+17, y+29, p)
     }
 
-    private fun line(c: Canvas, x: Float, y: Float, w: Float,
-                     progress: Float = 1f) {
-        p.color = Color.rgb(65, 35, 40)
-        c.drawRoundRect(x, y, x+w, y+5, 5f, 5f, p)
+    private fun glow(c: Canvas, x: Float, y: Float, radius: Float, alpha: Int) {
+        p.shader = RadialGradient(
+            x, y, radius,
+            intArrayOf(
+                Color.argb(alpha, 255, 20, 25),
+                Color.argb(alpha / 2, 255, 0, 0),
+                Color.TRANSPARENT
+            ),
+            null, Shader.TileMode.CLAMP
+        )
+        c.drawCircle(x, y, radius, p)
+        p.shader = null
+    }
+
+    private fun face(c: Canvas, t: Float) {
+        val cx = 800f
+        val cy = 445f
+        val pulse = (sin(t * 2.2f) + 1f) / 2f
+        val blinkCycle = (t % 5.2f)
+        val blink = when {
+            blinkCycle < 0.16f -> 1f - blinkCycle / 0.16f
+            blinkCycle < 0.25f -> (blinkCycle - 0.16f) / 0.09f
+            else -> 1f
+        }.coerceIn(0f, 1f)
+        val gaze = sin(t * 0.65f) * 5f
+
+        // Outer head armor
+        val helmet = Path().apply {
+            moveTo(cx, cy - 295f)
+            lineTo(cx + 205f, cy - 235f)
+            lineTo(cx + 265f, cy - 75f)
+            lineTo(cx + 235f, cy + 155f)
+            lineTo(cx + 155f, cy + 275f)
+            lineTo(cx, cy + 310f)
+            lineTo(cx - 155f, cy + 275f)
+            lineTo(cx - 235f, cy + 155f)
+            lineTo(cx - 265f, cy - 75f)
+            lineTo(cx - 205f, cy - 235f)
+            close()
+        }
+        metal(c, helmet,
+            Color.rgb(235, 235, 240),
+            Color.rgb(65, 70, 82),
+            Color.rgb(12, 14, 21))
+
+        // Top forehead armor
+        val forehead = Path().apply {
+            moveTo(cx - 145f, cy - 235f)
+            lineTo(cx, cy - 280f)
+            lineTo(cx + 145f, cy - 235f)
+            lineTo(cx + 105f, cy - 110f)
+            lineTo(cx, cy - 145f)
+            lineTo(cx - 105f, cy - 110f)
+            close()
+        }
+        metal(c, forehead,
+            Color.rgb(245, 245, 250),
+            Color.rgb(105, 110, 125),
+            Color.rgb(25, 27, 35))
+
+        // Central forehead red power line
+        glow(c, cx, cy - 205f, 48f, (90 + pulse * 90).toInt())
         p.color = red
-        c.drawRoundRect(x, y, x+w*progress, y+5, 5f, 5f, p)
+        p.strokeWidth = 4f
+        c.drawLine(cx, cy - 245f, cx, cy - 165f, p)
+
+        // Dark face plate
+        val mask = Path().apply {
+            moveTo(cx - 185f, cy - 100f)
+            lineTo(cx - 125f, cy - 150f)
+            lineTo(cx + 125f, cy - 150f)
+            lineTo(cx + 185f, cy - 100f)
+            lineTo(cx + 150f, cy + 155f)
+            lineTo(cx + 75f, cy + 245f)
+            lineTo(cx, cy + 270f)
+            lineTo(cx - 75f, cy + 245f)
+            lineTo(cx - 150f, cy + 155f)
+            close()
+        }
+        metal(c, mask,
+            Color.rgb(100, 105, 118),
+            Color.rgb(23, 26, 35),
+            Color.rgb(3, 4, 8))
+
+        // Side cheek armor
+        for (side in listOf(-1f, 1f)) {
+            val cheek = Path().apply {
+                moveTo(cx + side * 155f, cy - 90f)
+                lineTo(cx + side * 205f, cy - 35f)
+                lineTo(cx + side * 170f, cy + 145f)
+                lineTo(cx + side * 105f, cy + 190f)
+                lineTo(cx + side * 125f, cy + 30f)
+                close()
+            }
+            metal(c, cheek,
+                Color.rgb(205, 205, 215),
+                Color.rgb(75, 78, 90),
+                Color.rgb(15, 17, 24))
+
+            p.color = red
+            p.strokeWidth = 4f
+            c.drawLine(cx + side * 175f, cy - 5f,
+                cx + side * 145f, cy + 100f, p)
+        }
+
+        // Eye sockets and red eye glow
+        for (side in listOf(-1f, 1f)) {
+            val ex = cx + side * 85f + gaze
+            val ey = cy - 48f
+
+            glow(c, ex, ey, 105f, (110 + pulse * 100).toInt())
+
+            val eye = Path().apply {
+                moveTo(ex - 59f, ey - 12f)
+                lineTo(ex + 62f, ey - 30f)
+                lineTo(ex + 40f, ey + 17f)
+                lineTo(ex - 28f, ey + 24f)
+                close()
+            }
+
+            c.save()
+            c.clipRect(ex - 75f, ey - 45f,
+                ex + 75f, ey + 45f)
+            p.shader = LinearGradient(
+                ex, ey - 25f, ex, ey + 25f,
+                intArrayOf(Color.WHITE, red, Color.rgb(95, 0, 0)),
+                null, Shader.TileMode.CLAMP
+            )
+            c.drawPath(eye, p)
+            p.shader = null
+
+            // Eyelid animation
+            if (blink < 0.98f) {
+                p.shader = LinearGradient(
+                    ex, ey - 40f, ex, ey + 30f,
+                    Color.rgb(65, 68, 78),
+                    Color.rgb(8, 9, 14),
+                    Shader.TileMode.CLAMP
+                )
+                c.drawRect(
+                    ex - 78f, ey - 50f,
+                    ex + 78f, ey - 50f + (1f - blink) * 100f,
+                    p
+                )
+                p.shader = null
+            }
+            c.restore()
+        }
+
+        // Nose bridge
+        val nose = Path().apply {
+            moveTo(cx - 24f, cy + 5f)
+            lineTo(cx, cy + 65f)
+            lineTo(cx + 24f, cy + 5f)
+            lineTo(cx + 17f, cy + 90f)
+            lineTo(cx - 17f, cy + 90f)
+            close()
+        }
+        metal(c, nose,
+            Color.rgb(180, 185, 195),
+            Color.rgb(50, 55, 65),
+            Color.rgb(10, 12, 18))
+
+        // Mechanical jaw
+        val jaw = Path().apply {
+            moveTo(cx - 115f, cy + 135f)
+            lineTo(cx - 65f, cy + 220f)
+            lineTo(cx, cy + 245f)
+            lineTo(cx + 65f, cy + 220f)
+            lineTo(cx + 115f, cy + 135f)
+            lineTo(cx + 85f, cy + 250f)
+            lineTo(cx, cy + 290f)
+            lineTo(cx - 85f, cy + 250f)
+            close()
+        }
+        metal(c, jaw,
+            Color.rgb(180, 185, 195),
+            Color.rgb(65, 68, 78),
+            Color.rgb(12, 14, 20))
+
+        // Animated mouth
+        val mouthOpen = 5f + pulse * 17f
+        glow(c, cx, cy + 175f, 65f, (60 + pulse * 100).toInt())
+        p.color = Color.rgb(2, 2, 5)
+        c.drawRoundRect(
+            cx - 48f, cy + 163f,
+            cx + 48f, cy + 163f + mouthOpen,
+            8f, 8f, p
+        )
+        p.color = red
+        p.strokeWidth = 3f
+        c.drawLine(cx - 35f, cy + 160f,
+            cx + 35f, cy + 160f, p)
+
+        // Jaw vents
+        for (side in listOf(-1f, 1f)) {
+            for (i in 0..2) {
+                p.color = Color.rgb(130, 135, 145)
+                c.drawRoundRect(
+                    cx + side * 80f - 12f,
+                    cy + 195f + i * 13f,
+                    cx + side * 80f + 12f,
+                    cy + 200f + i * 13f,
+                    3f, 3f, p
+                )
+            }
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-
+        val t = System.currentTimeMillis() / 1000f
         val scale = min(width / 1600f, height / 900f)
         val save = canvas.save()
         canvas.scale(scale, scale)
@@ -77,194 +276,53 @@ class UltronDashboard(context: android.content.Context) : View(context) {
             (height / scale - 900f) / 2f
         )
 
-        val c = canvas
-        c.drawColor(bg)
+        canvas.drawColor(dark)
 
-        // Background grid
-        p.color = Color.argb(22, 255, 70, 70)
-        p.strokeWidth = 1f
-        for (x in 0..1600 step 50) c.drawLine(x.toFloat(), 0f, x.toFloat(), 900f, p)
-        for (y in 0..900 step 50) c.drawLine(0f, y.toFloat(), 1600f, y.toFloat(), p)
-
-        // Outer frame
-        p.color = Color.rgb(105, 40, 48)
+        // Subtle futuristic background
         p.style = Paint.Style.STROKE
-        p.strokeWidth = 2f
-        c.drawRoundRect(10f, 12f, 1590f, 888f, 20f, 20f, p)
-        p.style = Paint.Style.FILL
-
-        // Header
-        text(c, "ULTRON", 45f, 75f, 43f, white, true)
-        text(c, "ARTIFICIAL INTELLIGENCE", 47f, 103f, 17f, muted)
-        text(c, "VERSION 7.0", 47f, 126f, 14f, muted)
-        line(c, 45f, 145f, 350f)
-
-        // Left status panel
-        panel(c, 30f, 165f, 405f, 205f)
-        text(c, "SYSTEM STATUS", 55f, 200f, 17f, red, true)
-
-        // Radar
-        p.color = red
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 2f
-        for (r in listOf(22f, 42f, 62f)) c.drawCircle(112f, 272f, r, p)
-        c.drawLine(50f, 272f, 174f, 272f, p)
-        c.drawLine(112f, 210f, 112f, 334f, p)
-        p.style = Paint.Style.FILL
-        p.color = white
-        c.drawCircle(112f, 272f, 4f, p)
-
-        text(c, "POWER CORE", 215f, 230f, 14f)
-        text(c, "100%", 365f, 230f, 14f, white, true)
-        text(c, "SYSTEMS", 215f, 265f, 14f)
-        text(c, "ONLINE", 350f, 265f, 14f, red, true)
-        text(c, "NETWORK", 215f, 300f, 14f)
-        text(c, "SECURE", 350f, 300f, 14f)
-        text(c, "THREATS", 215f, 335f, 14f)
-        text(c, "NONE", 350f, 335f, 14f, red, true)
-
-        // AI capabilities
-        panel(c, 30f, 390f, 300f, 260f)
-        text(c, "AI CAPABILITIES", 55f, 425f, 18f, white, true)
-
-        val names = listOf("LEARNING", "ADAPTATION", "STRATEGY",
-                           "COMPUTING", "TECH CONTROL", "NETWORKING")
-        for (i in names.indices) {
-            val y = 468f + i * 30f
-            text(c, names[i], 55f, y, 13f)
-            line(c, 165f, y-12f, 95f, 0.9f)
-            text(c, "READY", 270f, y, 11f, red)
+        p.strokeWidth = 1.5f
+        p.color = Color.argb(35, 255, 30, 40)
+        for (r in listOf(310f, 335f, 360f)) {
+            canvas.drawCircle(800f, 440f, r, p)
         }
 
-        // System log
-        panel(c, 30f, 675f, 410f, 195f)
-        text(c, "SYSTEM LOG", 55f, 712f, 18f, white, true)
-        val logs = listOf(
-            "INITIALIZING ULTRON...",
-            "SYSTEMS ONLINE",
-            "GEMINI CONNECTION READY",
-            "VOICE MODULE STANDBY",
-            "ALL SYSTEMS CHECKED"
-        )
-        for (i in logs.indices) {
-            text(c, "22:${38+i}:0${i}", 55f, 750f+i*23f, 12f, muted)
-            text(c, logs[i], 135f, 750f+i*23f, 12f,
-                 if (i == 2) red else white)
-        }
-
-        // Central AI Core
-        val cx = 800f
-        val cy = 425f
-
-        p.style = Paint.Style.STROKE
-        for (i in 0..5) {
-            p.color = Color.argb(100-i*12, 255, 45, 50)
-            p.strokeWidth = if (i == 0) 3f else 1.5f
-            c.drawCircle(cx, cy, 145f+i*24f, p)
-        }
-        p.style = Paint.Style.FILL
-
-        p.shader = RadialGradient(cx, cy, 145f,
-            intArrayOf(Color.rgb(100, 15, 20),
-                       Color.rgb(35, 12, 18),
-                       Color.rgb(8, 7, 10)),
-            null, Shader.TileMode.CLAMP)
-        c.drawCircle(cx, cy, 140f, p)
-        p.shader = null
-
-        // Futuristic core rings
-        p.color = red
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 5f
-        val rect = RectF(cx-125f, cy-125f, cx+125f, cy+125f)
-        c.drawArc(rect, -65f, 105f, false, p)
-        c.drawArc(rect, 115f, 105f, false, p)
-        p.color = Color.rgb(150, 150, 160)
+        canvas.save()
+        canvas.rotate((t * 12f) % 360f, 800f, 440f)
+        p.color = Color.argb(130, 255, 25, 35)
         p.strokeWidth = 3f
-        c.drawArc(RectF(cx-105f, cy-105f, cx+105f, cy+105f),
-                  195f, 150f, false, p)
+        canvas.drawArc(
+            RectF(440f, 80f, 1160f, 800f),
+            10f, 45f, false, p
+        )
+        canvas.drawArc(
+            RectF(440f, 80f, 1160f, 800f),
+            190f, 45f, false, p
+        )
+        canvas.restore()
         p.style = Paint.Style.FILL
 
-        // Stylized glowing AI face
-        p.shader = RadialGradient(cx, cy, 110f,
-            intArrayOf(Color.rgb(255, 100, 90),
-                       Color.rgb(110, 20, 25),
-                       Color.rgb(25, 10, 15)),
-            null, Shader.TileMode.CLAMP)
-        val face = Path().apply {
-            moveTo(cx, cy-100f)
-            lineTo(cx+85f, cy-48f)
-            lineTo(cx+100f, cy+48f)
-            lineTo(cx+45f, cy+100f)
-            lineTo(cx-45f, cy+100f)
-            lineTo(cx-100f, cy+48f)
-            lineTo(cx-85f, cy-48f)
-            close()
-        }
-        c.drawPath(face, p)
-        p.shader = null
+        // Robot face
+        face(canvas, t)
 
-        // Eyes
-        p.color = Color.rgb(255, 245, 240)
-        p.setShadowLayer(24f, 0f, 0f, red)
-        c.drawOval(cx-78f, cy-42f, cx-23f, cy+2f, p)
-        c.drawOval(cx+23f, cy-42f, cx+78f, cy+2f, p)
-        p.clearShadowLayer()
+        text(canvas, "ULTRON", 55f, 85f, 36f, white, true)
+        text(canvas, "ARTIFICIAL INTELLIGENCE", 58f, 112f,
+            15f, Color.rgb(145, 145, 155))
+        text(canvas, "SYSTEM ONLINE", 58f, 145f,
+            14f, red, true)
 
-        // Mouth
-        p.color = red
-        c.drawRoundRect(cx-38f, cy+48f, cx+38f, cy+61f, 7f, 7f, p)
+        text(canvas, "NEURAL CORE ACTIVE", 1230f, 100f,
+            17f, red, true)
+        text(canvas, "FACIAL INTERFACE", 1230f, 132f,
+            14f, white)
+        text(canvas, "VOICE SYSTEM READY", 1230f, 164f,
+            14f, Color.rgb(145, 145, 155))
 
-        text(c, "ULTRON AI CORE", cx-82f, cy+185f, 18f, red, true)
-        text(c, "GEMINI INTELLIGENCE", cx-105f, cy+210f, 13f, muted)
-
-        // Right network panel
-        panel(c, 1170f, 100f, 390f, 265f)
-        text(c, "GLOBAL NETWORK", 1200f, 145f, 20f, white, true)
-        text(c, "CONNECTION STATUS", 1200f, 172f, 13f, muted)
-        text(c, "CONNECTED TO ULTRON", 1200f, 215f, 15f, red)
-        text(c, "GEMINI AI ENGINE", 1200f, 255f, 15f)
-        text(c, "ELEVENLABS VOICE", 1200f, 290f, 15f)
-        text(c, "NETWORK MONITOR", 1200f, 330f, 13f, muted)
-
-        // Mission panel
-        panel(c, 1200f, 390f, 360f, 245f)
-        text(c, "MISSION PROTOCOL", 1230f, 435f, 19f, white, true)
-        text(c, "01  ANALYZE", 1230f, 485f, 15f)
-        text(c, "02  ADAPT", 1230f, 520f, 15f)
-        text(c, "03  IMPROVE", 1230f, 555f, 15f)
-        text(c, "04  ASSIST", 1230f, 590f, 15f, red, true)
-
-        // Power gauge
-        panel(c, 1200f, 665f, 360f, 205f)
-        text(c, "POWER CORE", 1230f, 705f, 19f, white, true)
-        p.color = red
-        p.style = Paint.Style.STROKE
-        p.strokeWidth = 12f
-        c.drawArc(RectF(1280f, 720f, 1480f, 920f),
-                  135f, 270f, false, p)
-        p.style = Paint.Style.FILL
-        text(c, "100%", 1340f, 825f, 35f, white, true)
-        text(c, "SYSTEM READY", 1340f, 850f, 12f, red)
-
-        // Bottom quote
-        text(c, "THERE ARE NO STRINGS ON ME.", 600f, 815f, 19f, red, true)
-        text(c, "ONLY CALCULATIONS.", 650f, 842f, 16f, white)
-        text(c, "— ULTRON", 740f, 865f, 13f, muted)
-
-        // Footer
-        text(c, "ULTRON OS v7.0", 1370f, 875f, 13f, muted)
+        text(canvas, "I AM ULTRON", 700f, 845f,
+            25f, red, true)
+        text(canvas, "LISTENING  •  THINKING  •  RESPONDING",
+            560f, 875f, 15f, Color.rgb(160, 150, 155))
 
         canvas.restoreToCount(save)
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_UP) {
-            Toast.makeText(context,
-                "ULTRON Interface Ready. Voice module coming next.",
-                Toast.LENGTH_SHORT).show()
-            return true
-        }
-        return true
+        postInvalidateDelayed(33)
     }
 }
