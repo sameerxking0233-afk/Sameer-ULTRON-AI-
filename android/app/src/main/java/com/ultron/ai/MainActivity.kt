@@ -58,45 +58,114 @@ class UltronDashboard(context: android.content.Context) : View(context) {
             (height / scale - 900f) / 2f
         )
         val entryMs = System.currentTimeMillis() - entryStartedAt
-        if (entryMs < 6000L) {
-            val progress = (entryMs / 6000f).coerceIn(0f, 1f)
-            val reveal = ((progress - 0.18f) / 0.55f).coerceIn(0f, 1f)
-            val glow = (sin(t * 5f) + 1f) / 2f
+        if (entryMs < 7000L) {
+            val progress = (entryMs / 7000f).coerceIn(0f, 1f)
+            val reveal = ((progress - 0.12f) / 0.48f).coerceIn(0f, 1f)
+            val pulse = (sin(t * 4.5f) + 1f) / 2f
+            val breathing = 1f + sin(t * 1.3f) * 0.018f
+            val tilt = sin(t * 0.8f) * 1.1f
             canvas.drawColor(Color.BLACK)
+
+            p.shader = RadialGradient(
+                800f, 440f, 560f,
+                intArrayOf(Color.argb(65, 180, 0, 15), Color.TRANSPARENT),
+                null, Shader.TileMode.CLAMP
+            )
+            p.style = Paint.Style.FILL
+            canvas.drawCircle(800f, 440f, 560f, p)
             p.shader = null
+
             p.style = Paint.Style.STROKE
-            p.strokeWidth = 4f
-            p.color = Color.argb((100 + glow * 130).toInt(), 255, 20, 30)
-            val radius = 90f + progress * 310f
+            p.strokeWidth = 3f
+            p.color = Color.argb((100 + pulse * 130).toInt(), 255, 20, 35)
+            val radius = 270f + sin(t * 1.5f) * 18f
             canvas.drawCircle(800f, 440f, radius, p)
+
             canvas.save()
-            canvas.rotate(t * 65f, 800f, 440f)
-            canvas.drawArc(RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius), 15f, 75f, false, p)
-            canvas.drawArc(RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius), 195f, 75f, false, p)
+            canvas.rotate(t * 28f, 800f, 440f)
+            canvas.drawArc(
+                RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius),
+                15f, 65f, false, p
+            )
+            canvas.drawArc(
+                RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius),
+                195f, 65f, false, p
+            )
             canvas.restore()
+
             val bitmap = robotBitmap
             if (bitmap != null && reveal > 0f) {
-                val w = 590f * (0.82f + reveal * 0.18f)
+                val w = 590f * (0.90f + reveal * 0.10f) * breathing
                 val h = w * bitmap.height / bitmap.width
+                val faceSave = canvas.save()
+                canvas.rotate(tilt, 800f, 440f)
+                canvas.scale(breathing, breathing, 800f, 440f)
+
                 p.style = Paint.Style.FILL
                 p.alpha = (reveal * 255).toInt()
                 p.isFilterBitmap = true
-                canvas.drawBitmap(bitmap, null, RectF(800f-w/2f, 440f-h/2f, 800f+w/2f, 440f+h/2f), p)
+                canvas.drawBitmap(
+                    bitmap, null,
+                    RectF(800f-w/2f, 440f-h/2f, 800f+w/2f, 440f+h/2f), p
+                )
                 p.alpha = 255
+
+                val eyeY = 440f - h * 0.15f
+                val eyeOffset = w * 0.135f
+                val eyeRadius = 48f + pulse * 12f
+
+                p.shader = RadialGradient(
+                    800f-eyeOffset, eyeY, eyeRadius,
+                    intArrayOf(
+                        Color.argb((90 + pulse * 100).toInt(), 255, 15, 20),
+                        Color.argb((55 + pulse * 45).toInt(), 255, 0, 0),
+                        Color.TRANSPARENT
+                    ), null, Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(800f-eyeOffset, eyeY, eyeRadius, p)
+
+                p.shader = RadialGradient(
+                    800f+eyeOffset, eyeY, eyeRadius,
+                    intArrayOf(
+                        Color.argb((90 + pulse * 100).toInt(), 255, 15, 20),
+                        Color.argb((55 + pulse * 45).toInt(), 255, 0, 0),
+                        Color.TRANSPARENT
+                    ), null, Shader.TileMode.CLAMP
+                )
+                canvas.drawCircle(800f+eyeOffset, eyeY, eyeRadius, p)
+                p.shader = null
+
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 2f
+                p.color = Color.argb((90 + pulse * 120).toInt(), 255, 25, 35)
+                canvas.drawLine(800f-w*0.34f, eyeY, 800f+w*0.34f, eyeY, p)
+                canvas.restoreToCount(faceSave)
             }
+
             p.shader = null
             p.style = Paint.Style.FILL
-            p.color = Color.argb(180, 255, 20, 30)
-            val scanY = 150f + ((entryMs % 1800L) / 1800f) * 600f
-            canvas.drawRect(480f, scanY, 1120f, scanY + 3f, p)
-            text(canvas, "ULTRON SYSTEM INITIALIZING", 525f, 790f, 24f, red, true)
+            p.color = Color.argb(170, 255, 20, 30)
+            val scanY = 170f + ((entryMs % 2200L) / 2200f) * 520f
+            canvas.drawRect(470f, scanY, 1130f, scanY + 2.5f, p)
+
+            p.color = Color.argb(150, 255, 30, 40)
+            p.style = Paint.Style.STROKE
+            p.strokeWidth = 1.5f
+            canvas.drawRect(470f, 145f, 1130f, 735f, p)
+
+            p.style = Paint.Style.FILL
+            text(canvas, "ULTRON", 55f, 85f, 36f, white, true)
+            text(canvas, "NEURAL CORE INITIALIZING", 55f, 125f, 17f, red, true)
+            text(canvas, "OPTICAL SYSTEM ONLINE", 1190f, 125f, 17f, red, true)
+            text(canvas, "FACIAL SCAN IN PROGRESS", 1190f, 155f, 14f, white)
+            text(canvas, "ULTRON SYSTEM ACTIVATING", 525f, 790f, 24f, red, true)
             text(canvas, "NEURAL CORE  •  POWERING ON", 565f, 830f, 17f, white)
             text(canvas, "PLEASE WAIT", 730f, 870f, 15f, red, true)
+
             canvas.restoreToCount(save)
             postInvalidateDelayed(33)
             return
         }
-
         canvas.drawColor(dark)
 
         // Futuristic background rings
