@@ -60,47 +60,53 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         val entryMs = System.currentTimeMillis() - entryStartedAt
         if (entryMs < 7000L) {
             val progress = (entryMs / 7000f).coerceIn(0f, 1f)
-            val reveal = ((progress - 0.12f) / 0.48f).coerceIn(0f, 1f)
-            val pulse = (sin(t * 4.5f) + 1f) / 2f
-            val breathing = 1f + sin(t * 1.3f) * 0.018f
-            val tilt = sin(t * 0.8f) * 1.1f
+            val eyeProgress = ((entryMs - 1200L) / 1000f).coerceIn(0f, 1f)
+            val faceProgress = ((entryMs - 2200L) / 3000f).coerceIn(0f, 1f)
+            val pulse = (sin(t * 5f) + 1f) / 2f
+
             canvas.drawColor(Color.BLACK)
 
-            p.shader = RadialGradient(
-                800f, 440f, 560f,
-                intArrayOf(Color.argb(65, 180, 0, 15), Color.TRANSPARENT),
-                null, Shader.TileMode.CLAMP
-            )
-            p.style = Paint.Style.FILL
-            canvas.drawCircle(800f, 440f, 560f, p)
-            p.shader = null
+            // Phase 1 and 2: only two red eyes in darkness
+            if (entryMs >= 1200L) {
+                val eyeY = 357f
+                val eyeOffset = 80f
+                val eyeRadius = 42f + pulse * 10f
 
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 3f
-            p.color = Color.argb((100 + pulse * 130).toInt(), 255, 20, 35)
-            val radius = 270f + sin(t * 1.5f) * 18f
-            canvas.drawCircle(800f, 440f, radius, p)
+                for (x in listOf(800f - eyeOffset, 800f + eyeOffset)) {
+                    p.shader = RadialGradient(
+                        x, eyeY, eyeRadius * 2.2f,
+                        intArrayOf(
+                            Color.argb((180 * eyeProgress).toInt(), 255, 15, 20),
+                            Color.argb((100 * eyeProgress).toInt(), 255, 0, 0),
+                            Color.TRANSPARENT
+                        ), null, Shader.TileMode.CLAMP
+                    )
+                    p.style = Paint.Style.FILL
+                    canvas.drawCircle(x, eyeY, eyeRadius * 2.2f, p)
+                    p.shader = null
+                    p.color = Color.argb((255 * eyeProgress).toInt(), 255, 25, 30)
+                    canvas.drawCircle(x, eyeY, 5f + pulse * 3f, p)
+                    p.color = Color.argb((255 * eyeProgress).toInt(), 255, 210, 190)
+                    canvas.drawCircle(x, eyeY, 2.5f, p)
+                }
+            }
 
-            canvas.save()
-            canvas.rotate(t * 28f, 800f, 440f)
-            canvas.drawArc(
-                RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius),
-                15f, 65f, false, p
-            )
-            canvas.drawArc(
-                RectF(800f-radius, 440f-radius, 800f+radius, 440f+radius),
-                195f, 65f, false, p
-            )
-            canvas.restore()
-
+            // Phase 3: robot face slowly emerges
             val bitmap = robotBitmap
-            if (bitmap != null && reveal > 0f) {
-                val w = 590f * (0.90f + reveal * 0.10f) * breathing
+            if (bitmap != null && faceProgress > 0f) {
+                val reveal = faceProgress * faceProgress * (3f - 2f * faceProgress)
+                val breathing = 1f + sin(t * 1.3f) * 0.022f
+                val tilt = sin(t * 0.8f) * 1.8f
+                val moveX = sin(t * 0.9f) * 5f
+                val moveY = sin(t * 1.4f) * 8f
+                val w = 590f * breathing
                 val h = w * bitmap.height / bitmap.width
                 val faceSave = canvas.save()
+                canvas.translate(moveX, moveY)
                 canvas.rotate(tilt, 800f, 440f)
                 canvas.scale(breathing, breathing, 800f, 440f)
 
+                p.shader = null
                 p.style = Paint.Style.FILL
                 p.alpha = (reveal * 255).toInt()
                 p.isFilterBitmap = true
@@ -109,58 +115,46 @@ class UltronDashboard(context: android.content.Context) : View(context) {
                     RectF(800f-w/2f, 440f-h/2f, 800f+w/2f, 440f+h/2f), p
                 )
                 p.alpha = 255
+                canvas.restoreToCount(faceSave)
 
+                // Eye glow remains visible over the revealed face
                 val eyeY = 440f - h * 0.15f
                 val eyeOffset = w * 0.135f
-                val eyeRadius = 48f + pulse * 12f
+                for (x in listOf(800f-eyeOffset, 800f+eyeOffset)) {
+                    p.shader = RadialGradient(
+                        x, eyeY, 55f + pulse * 12f,
+                        intArrayOf(
+                            Color.argb((100 + pulse * 100).toInt(), 255, 10, 15),
+                            Color.argb(65, 255, 0, 0),
+                            Color.TRANSPARENT
+                        ), null, Shader.TileMode.CLAMP
+                    )
+                    p.style = Paint.Style.FILL
+                    canvas.drawCircle(x, eyeY, 55f + pulse * 12f, p)
+                    p.shader = null
+                }
 
-                p.shader = RadialGradient(
-                    800f-eyeOffset, eyeY, eyeRadius,
-                    intArrayOf(
-                        Color.argb((90 + pulse * 100).toInt(), 255, 15, 20),
-                        Color.argb((55 + pulse * 45).toInt(), 255, 0, 0),
-                        Color.TRANSPARENT
-                    ), null, Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(800f-eyeOffset, eyeY, eyeRadius, p)
-
-                p.shader = RadialGradient(
-                    800f+eyeOffset, eyeY, eyeRadius,
-                    intArrayOf(
-                        Color.argb((90 + pulse * 100).toInt(), 255, 15, 20),
-                        Color.argb((55 + pulse * 45).toInt(), 255, 0, 0),
-                        Color.TRANSPARENT
-                    ), null, Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(800f+eyeOffset, eyeY, eyeRadius, p)
-                p.shader = null
+                // Scanning beam appears as the face emerges
+                p.style = Paint.Style.FILL
+                p.color = Color.argb((150 * reveal).toInt(), 255, 20, 30)
+                val scanY = 170f + ((entryMs % 1800L) / 1800f) * 520f
+                canvas.drawRect(490f, scanY, 1110f, scanY + 2.5f, p)
 
                 p.style = Paint.Style.STROKE
                 p.strokeWidth = 2f
-                p.color = Color.argb((90 + pulse * 120).toInt(), 255, 25, 35)
-                canvas.drawLine(800f-w*0.34f, eyeY, 800f+w*0.34f, eyeY, p)
-                canvas.restoreToCount(faceSave)
+                p.color = Color.argb((120 * reveal).toInt(), 255, 25, 35)
+                canvas.drawCircle(800f, 440f, 300f + pulse * 8f, p)
             }
 
             p.shader = null
             p.style = Paint.Style.FILL
-            p.color = Color.argb(170, 255, 20, 30)
-            val scanY = 170f + ((entryMs % 2200L) / 2200f) * 520f
-            canvas.drawRect(470f, scanY, 1130f, scanY + 2.5f, p)
-
-            p.color = Color.argb(150, 255, 30, 40)
-            p.style = Paint.Style.STROKE
-            p.strokeWidth = 1.5f
-            canvas.drawRect(470f, 145f, 1130f, 735f, p)
-
-            p.style = Paint.Style.FILL
-            text(canvas, "ULTRON", 55f, 85f, 36f, white, true)
-            text(canvas, "NEURAL CORE INITIALIZING", 55f, 125f, 17f, red, true)
-            text(canvas, "OPTICAL SYSTEM ONLINE", 1190f, 125f, 17f, red, true)
-            text(canvas, "FACIAL SCAN IN PROGRESS", 1190f, 155f, 14f, white)
-            text(canvas, "ULTRON SYSTEM ACTIVATING", 525f, 790f, 24f, red, true)
-            text(canvas, "NEURAL CORE  •  POWERING ON", 565f, 830f, 17f, white)
-            text(canvas, "PLEASE WAIT", 730f, 870f, 15f, red, true)
+            if (entryMs >= 2200L) {
+                text(canvas, "ULTRON SYSTEM ACTIVATING", 525f, 790f, 24f, red, true)
+                text(canvas, "NEURAL CORE  •  POWERING ON", 565f, 830f, 17f, white)
+                text(canvas, "PLEASE WAIT", 730f, 870f, 15f, red, true)
+            } else if (entryMs >= 1200L) {
+                text(canvas, "OPTICAL SYSTEM BOOTING", 610f, 790f, 20f, red, true)
+            }
 
             canvas.restoreToCount(save)
             postInvalidateDelayed(33)
