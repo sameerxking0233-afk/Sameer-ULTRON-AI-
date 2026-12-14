@@ -64,7 +64,7 @@ class GrokService:
 
     def _payload(self, messages: List[Dict]):
         contents = []
-        system_parts = [SYSTEM_PROMPT]
+        system_parts = [] if any(msg.get("role") == "system" for msg in messages) else [SYSTEM_PROMPT]
 
         for msg in messages:
             role = msg.get("role", "user")

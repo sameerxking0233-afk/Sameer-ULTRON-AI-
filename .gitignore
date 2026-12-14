@@ -31,3 +31,10 @@ backend/.ultron_token
 *.backup
 __pycache__/
 *.pyc
+
+# ULTRON secrets - never upload
+.env
+*.env
+!.env.example
+backend/.ultron_token
+local.properties

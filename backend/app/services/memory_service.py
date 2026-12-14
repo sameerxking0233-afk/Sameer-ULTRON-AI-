@@ -65,3 +65,9 @@ class MemoryService:
             cur = self.conn.execute("DELETE FROM messages")
             self.conn.commit()
             return cur.rowcount
+
+    def close(self):
+        with self.lock:
+            if self.conn is not None:
+                self.conn.close()
+                self.conn = None

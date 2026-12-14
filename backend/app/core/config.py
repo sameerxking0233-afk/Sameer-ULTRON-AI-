@@ -38,13 +38,19 @@ class Settings:
         self.el_speed = _num("ELEVENLABS_SPEED", 1.0)
         self.el_base_url = "https://api.elevenlabs.io/v1"
 
+        self.google_client_id = _s("GOOGLE_CLIENT_ID")
+        self.google_client_secret = _s("GOOGLE_CLIENT_SECRET")
+        self.youtube_redirect_uri = _s("YOUTUBE_REDIRECT_URI")
+
+        self.cloudflare_account_id = _s("CLOUDFLARE_ACCOUNT_ID")
+        self.cloudflare_api_token = _s("CLOUDFLARE_API_TOKEN")
         self.app_token = _s("ULTRON_APP_TOKEN")
-        self.rate_limit_per_min = _num("RATE_LIMIT_PER_MIN", 30, int)
-        self.http_timeout = _num("HTTP_TIMEOUT", 60, float)
-        self.max_retries = _num("MAX_RETRIES", 2, int)
-        self.history_limit = _num("HISTORY_LIMIT", 20, int)
+        self.rate_limit_per_min = min(600, max(1, _num("RATE_LIMIT_PER_MIN", 30, int)))
+        self.http_timeout = min(180.0, max(5.0, _num("HTTP_TIMEOUT", 60, float)))
+        self.max_retries = min(5, max(0, _num("MAX_RETRIES", 2, int)))
+        self.history_limit = min(100, max(1, _num("HISTORY_LIMIT", 20, int)))
         self.store_history = _bool("STORE_HISTORY", True)
-        self.tts_max_chars = _num("TTS_MAX_CHARS", 2500, int)
+        self.tts_max_chars = min(10000, max(100, _num("TTS_MAX_CHARS", 2500, int)))
         self.log_level = _s("LOG_LEVEL", "INFO").upper()
 
         self.cache_dir = BASE_DIR / "data" / "tts_cache"

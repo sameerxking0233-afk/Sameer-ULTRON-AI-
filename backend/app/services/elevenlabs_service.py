@@ -120,4 +120,13 @@ class ElevenLabsService:
             return {"ok": False, "error": f"Network error ({type(e).__name__})"}
         if r.status_code == 200:
             return {"ok": True}
-        return {"ok": False, "error": f"HTTP {r.status_code}: {_detail(r.text)}"}
+
+        detail = _detail(r.text)
+        if r.status_code == 401 and "voices_read" in detail.lower():
+            return {
+                "ok": False,
+                "error": "Voice status unavailable: API key lacks voices_read permission. TTS generation uses a separate endpoint.",
+                "reason": "missing_voices_read",
+            }
+
+        return {"ok": False, "error": f"HTTP {r.status_code}: {detail}"}

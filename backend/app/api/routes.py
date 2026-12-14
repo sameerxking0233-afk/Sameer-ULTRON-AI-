@@ -7,11 +7,18 @@ from fastapi.responses import Response, StreamingResponse
 
 from ..core.config import settings
 from ..core.security import require_auth
-from ..models.schemas import ChatRequest, IntentRequest, TTSRequest, VoiceRequest
+from ..models.schemas import AgentRequest, ChatRequest, IntentRequest, TTSRequest, VoiceRequest, VideoCreateRequest, CloudCreditRequest, CloudUsageRequest, CloudBudgetRequest
 from ..services.command_service import CommandService
+from ..services.agents_service import AgentsService
 from ..services.elevenlabs_service import ElevenLabsService, TTSError
 from ..services.grok_service import GrokError, GrokService
 from ..services.memory_service import MemoryService
+from ..services.youtube_service import YouTubeError, start_oauth, finish_oauth, connection_status
+from ..services.video_service import VideoService, VideoError
+from ..services.cloud_resource_service import (
+    list_providers, list_credits, add_credit,
+    record_usage, set_budget_limit, get_summary
+)
 
 log = logging.getLogger("ultron.api")
 router = APIRouter(prefix="/api")
@@ -20,6 +27,8 @@ grok = GrokService()
 eleven = ElevenLabsService()
 memory = MemoryService()
 commands = CommandService()
+agents = AgentsService()
+video = VideoService(grok, eleven)
 auth = [Depends(require_auth)]
 
 
@@ -126,6 +135,31 @@ async def intent(req: IntentRequest):
     return commands.parse(req.text)
 
 
+@router.get("/agents", dependencies=auth)
+async def list_agents():
+    return {"agents": agents.list_agents()}
+
+
+@router.post("/agents/ask", dependencies=auth)
+async def ask_agent(req: AgentRequest):
+    session = f"{req.session_id}_{req.agent_id}"
+    history = memory.recent(session, settings.history_limit)
+    try:
+        reply = await agents.ask(req.agent_id, req.text, grok, history)
+    except ValueError:
+        raise HTTPException(404, "Unknown AI agent")
+    except GrokError as e:
+        raise HTTPException(e.status, str(e))
+
+    memory.add(session, "user", req.text)
+    memory.add(session, "assistant", reply)
+    return {
+        "agent_id": req.agent_id,
+        "reply": reply,
+        "session_id": req.session_id,
+    }
+
+
 @router.get("/memory", dependencies=auth)
 async def get_memory(session_id: str = Query(default=None, max_length=64),
                      q: str = Query(default=None, max_length=100),
@@ -143,3 +177,98 @@ async def clear_memory(confirm: bool = Query(default=False)):
 @router.delete("/memory/{session_id}", dependencies=auth)
 async def delete_session(session_id: str):
     return {"deleted": memory.delete_session(session_id)}
+
+
+
+@router.get("/youtube/status", dependencies=auth)
+async def youtube_status():
+    return connection_status()
+
+
+@router.get("/youtube/oauth/start", dependencies=auth)
+async def youtube_oauth_start():
+    try:
+        return {"authorization_url": start_oauth()}
+    except YouTubeError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/youtube/oauth/callback")
+async def youtube_oauth_callback(code: str = Query(...), state: str = Query(...),
+                                 error: str = Query(default=None)):
+    if error:
+        raise HTTPException(400, "Google authorization was not completed")
+    try:
+        await finish_oauth(code, state)
+        return {"connected": True, "message": "YouTube account connected successfully"}
+    except YouTubeError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.post("/video/create", dependencies=auth)
+async def create_video(request: VideoCreateRequest):
+    try:
+        return await video.create_video(request.topic)
+    except VideoError as e:
+        raise HTTPException(400, str(e))
+
+
+# Cloud Resource Manager - all endpoints require ULTRON authentication.
+
+@router.get("/cloud/providers", dependencies=auth)
+async def cloud_providers(use_case: str = Query(default=None)):
+    try:
+        return list_providers(use_case)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/cloud/credits", dependencies=auth)
+async def cloud_credits():
+    try:
+        return list_credits()
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+
+
+@router.post("/cloud/credits", dependencies=auth)
+async def cloud_add_credit(req: CloudCreditRequest):
+    try:
+        return add_credit(
+            req.provider, req.amount, req.currency,
+            req.expires_on, req.notes
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+
+
+@router.post("/cloud/usage", dependencies=auth)
+async def cloud_record_usage(req: CloudUsageRequest):
+    try:
+        return record_usage(
+            req.provider, req.amount, req.currency, req.description
+        )
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+
+
+@router.put("/cloud/budget", dependencies=auth)
+async def cloud_set_budget(req: CloudBudgetRequest):
+    try:
+        return set_budget_limit(req.amount, req.currency)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))
+
+
+@router.get("/cloud/summary", dependencies=auth)
+async def cloud_summary():
+    try:
+        return get_summary()
+    except RuntimeError as e:
+        raise HTTPException(500, str(e))

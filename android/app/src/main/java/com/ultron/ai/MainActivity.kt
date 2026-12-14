@@ -8,6 +8,14 @@ import android.view.View
 import kotlin.math.*
 
 class MainActivity : Activity() {
+    companion object {
+        @Volatile var isUltronSpeaking: Boolean = false
+            private set
+
+        fun setUltronSpeaking(speaking: Boolean) {
+            isUltronSpeaking = speaking
+        }
+    }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -17,7 +25,30 @@ class MainActivity : Activity() {
             View.SYSTEM_UI_FLAG_FULLSCREEN or
             View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        setContentView(UltronDashboard(this))
+        val root = android.widget.FrameLayout(this)
+        root.setBackgroundColor(Color.BLACK)
+
+        root.addView(
+            UltronDashboard(this),
+            android.widget.FrameLayout.LayoutParams(
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        setContentView(root)
+
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!isFinishing) {
+                root.addView(
+                    UltronChatPanel(this),
+                    android.widget.FrameLayout.LayoutParams(
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
+                        android.widget.FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                )
+            }
+        }, 7000L)
     }
 }
 
@@ -212,6 +243,25 @@ class UltronDashboard(context: android.content.Context) : View(context) {
                 RectF(left, top, left + drawW, top + drawH),
                 p
             )
+
+            if (MainActivity.isUltronSpeaking) {
+                val mouthPulse = (sin(t * 24f) + 1f) / 2f
+                val mouthHeight = 2.5f + mouthPulse * 8f
+                p.shader = null
+                p.style = Paint.Style.FILL
+                p.color = Color.argb(210, 5, 4, 7)
+                canvas.drawOval(
+                    RectF(748f, 520f - mouthHeight / 2f,
+                        852f, 520f + mouthHeight / 2f), p
+                )
+                p.style = Paint.Style.STROKE
+                p.strokeWidth = 1.3f
+                p.color = Color.argb(170, 190, 195, 205)
+                canvas.drawArc(
+                    RectF(750f, 515f, 850f, 526f),
+                    8f, 164f, false, p
+                )
+            }
 
             p.style = Paint.Style.STROKE
             p.strokeWidth = 2.5f
