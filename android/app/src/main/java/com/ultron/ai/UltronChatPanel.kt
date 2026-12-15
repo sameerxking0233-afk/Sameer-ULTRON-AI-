@@ -548,6 +548,8 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
                     return@setOnClickListener
                 }
 
+                appendMessage("SYSTEM", "APP TOKEN FINGERPRINT: ${secureStorage.getTokenFingerprint()}")
+
                 prefs.edit()
                     .putString("base_url", url)
                     .apply()

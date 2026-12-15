@@ -128,6 +128,14 @@ class UltronSecureStorage(context: Context) {
         }
     }
 
+    fun getTokenFingerprint(): String {
+        val token = getAppToken()
+        if (token.isBlank()) return "MISSING"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(token.toByteArray(Charsets.UTF_8))
+        return digest.take(8).joinToString("") { "%02x".format(it) }
+    }
+
     private fun encrypt(value: String): String {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
