@@ -45,14 +45,27 @@ class ElevenLabsService:
     def configured(self) -> bool:
         return bool(settings.el_api_key and settings.el_voice_id)
 
-    def _check(self):
+    def _voice_id_for(self, agent_id):
+        voices = {
+            "ultron": settings.el_voice_id,
+            "venom": settings.el_venom_voice_id,
+            "thor": settings.el_thor_voice_id,
+            "sunday": settings.el_sunday_voice_id,
+            "jarvis": settings.el_jarvis_voice_id,
+        }
+        voice_id = voices.get(agent_id)
+        if not voice_id:
+            raise TTSError(f"Voice ID is not configured for agent: {agent_id}", 503)
+        return voice_id
+
+    def _check(self, voice_id):
         if not settings.el_api_key:
             raise TTSError("ELEVENLABS_API_KEY is not set", 503)
-        if not settings.el_voice_id:
-            raise TTSError("ELEVENLABS_VOICE_ID is not set", 503)
+        if not voice_id:
+            raise TTSError("Voice ID is not configured", 503)
 
-    def _cache_path(self, text, st, sim, sp):
-        key = "|".join([settings.el_voice_id, settings.el_model_id, settings.el_output_format,
+    def _cache_path(self, text, st, sim, sp, voice_id):
+        key = "|".join([voice_id, settings.el_model_id, settings.el_output_format,
                         str(st), str(sim), str(sp), text])
         return settings.cache_dir / (hashlib.sha256(key.encode("utf-8")).hexdigest() + ".mp3")
 
@@ -61,8 +74,10 @@ class ElevenLabsService:
         for p in files[: max(0, len(files) - settings.max_cache_files)]:
             p.unlink(missing_ok=True)
 
-    async def synthesize(self, text, stability=None, similarity=None, speed=None) -> bytes:
-        self._check()
+    async def synthesize(self, text, stability=None, similarity=None, speed=None,
+                         agent_id="ultron") -> bytes:
+        voice_id = self._voice_id_for(agent_id)
+        self._check(voice_id)
         text = clean_for_speech(text)
         if not text:
             raise TTSError("Nothing to speak", 400)
@@ -70,11 +85,11 @@ class ElevenLabsService:
         sim = settings.el_similarity if similarity is None else similarity
         sp = settings.el_speed if speed is None else speed
 
-        path = self._cache_path(text, st, sim, sp)
+        path = self._cache_path(text, st, sim, sp, voice_id)
         if path.exists():
             return path.read_bytes()
 
-        url = f"{settings.el_base_url}/text-to-speech/{settings.el_voice_id}"
+        url = f"{settings.el_base_url}/text-to-speech/{voice_id}"
         headers = {"xi-api-key": settings.el_api_key, "Content-Type": "application/json",
                    "Accept": "audio/mpeg"}
         body = {

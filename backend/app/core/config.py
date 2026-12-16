@@ -31,6 +31,10 @@ class Settings:
 
         self.el_api_key = _s("ELEVENLABS_API_KEY")
         self.el_voice_id = _s("ELEVENLABS_VOICE_ID")
+        self.el_venom_voice_id = _s("ELEVENLABS_VENOM_VOICE_ID")
+        self.el_thor_voice_id = _s("ELEVENLABS_THOR_VOICE_ID")
+        self.el_sunday_voice_id = _s("ELEVENLABS_SUNDAY_VOICE_ID")
+        self.el_jarvis_voice_id = _s("ELEVENLABS_JARVIS_VOICE_ID")
         self.el_model_id = _s("ELEVENLABS_MODEL_ID", "eleven_multilingual_v2")
         self.el_output_format = _s("ELEVENLABS_OUTPUT_FORMAT", "mp3_44100_128")
         self.el_stability = _num("ELEVENLABS_STABILITY", 0.5)

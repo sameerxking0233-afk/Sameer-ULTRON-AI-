@@ -84,7 +84,8 @@ class UltronApiClient(
         text: String,
         stability: Double = 0.5,
         similarity: Double = 0.75,
-        speed: Double = 1.0
+        speed: Double = 1.0,
+        agentId: String = "ultron"
     ): ByteArray {
         if (text.isBlank()) throw IOException("आवाज़ के लिए टेक्स्ट खाली है")
 
@@ -104,6 +105,7 @@ class UltronApiClient(
 
             val body = JSONObject().apply {
                 put("text", text)
+                put("agent_id", agentId)
                 put("stability", stability)
                 put("similarity", similarity)
                 put("speed", speed)

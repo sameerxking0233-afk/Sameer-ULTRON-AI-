@@ -104,7 +104,7 @@ async def chat_stream(req: ChatRequest):
 @router.post("/tts", dependencies=auth)
 async def tts(req: TTSRequest):
     try:
-        audio = await eleven.synthesize(req.text, req.stability, req.similarity, req.speed)
+        audio = await eleven.synthesize(req.text, req.stability, req.similarity, req.speed, agent_id=req.agent_id)
     except TTSError as e:
         raise HTTPException(e.status, str(e))
     return Response(content=audio, media_type="audio/mpeg")

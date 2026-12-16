@@ -1,6 +1,6 @@
 import re
 from datetime import date
-from typing import Optional
+from typing import Optional, Literal
 from pydantic import BaseModel, Field, field_validator
 
 SESSION = dict(default="default", min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")
@@ -13,6 +13,7 @@ class ChatRequest(BaseModel):
 
 class TTSRequest(BaseModel):
     text: str = Field(min_length=1, max_length=5000)
+    agent_id: Literal["ultron", "venom", "thor", "sunday", "jarvis"] = "ultron"
     stability: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     similarity: Optional[float] = Field(default=None, ge=0.0, le=1.0)
     speed: Optional[float] = Field(default=None, ge=0.7, le=1.2)

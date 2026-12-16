@@ -16,6 +16,13 @@ class MainActivity : Activity() {
             isUltronSpeaking = speaking
         }
     }
+
+    private var dashboard: UltronDashboard? = null
+
+    fun setActiveAgent(agentId: String) {
+        dashboard?.setActiveAgent(agentId)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
@@ -28,8 +35,10 @@ class MainActivity : Activity() {
         val root = android.widget.FrameLayout(this)
         root.setBackgroundColor(Color.BLACK)
 
+        val dashboardView = UltronDashboard(this)
+        dashboard = dashboardView
         root.addView(
-            UltronDashboard(this),
+            dashboardView,
             android.widget.FrameLayout.LayoutParams(
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT,
                 android.widget.FrameLayout.LayoutParams.MATCH_PARENT
@@ -58,8 +67,28 @@ class UltronDashboard(context: android.content.Context) : View(context) {
     private val white = Color.rgb(240, 240, 245)
     private val dark = Color.rgb(5, 6, 10)
 
-    private val robotBitmap by lazy {
-        BitmapFactory.decodeResource(resources, R.drawable.ultron_face)
+    private var activeAgentId = "ultron"
+    private var robotBitmap: Bitmap? =
+        BitmapFactory.decodeResource(resources, R.drawable.ultron_agent)
+
+    fun setActiveAgent(agentId: String) {
+        val drawableId = when (agentId.lowercase()) {
+            "ultron" -> R.drawable.ultron_agent
+            "venom" -> R.drawable.venom_agent
+            "thor" -> R.drawable.thor_agent
+            "sunday" -> R.drawable.sunday_agent
+            "jarvis" -> R.drawable.jarvis_agent
+            else -> return
+        }
+
+        if (activeAgentId == agentId.lowercase()) return
+
+        val newBitmap = BitmapFactory.decodeResource(resources, drawableId)
+            ?: return
+
+        robotBitmap = newBitmap
+        activeAgentId = agentId.lowercase()
+        invalidate()
     }
 
     private fun text(c: Canvas, value: String, x: Float, y: Float,
@@ -274,7 +303,7 @@ class UltronDashboard(context: android.content.Context) : View(context) {
 
         // Interface labels
         p.style = Paint.Style.FILL
-        text(canvas, "ULTRON", 55f, 85f, 36f, white, true)
+        text(canvas, activeAgentId.uppercase(), 55f, 85f, 36f, white, true)
         text(canvas, "ARTIFICIAL INTELLIGENCE", 58f, 112f, 15f, Color.rgb(145, 145, 155))
         text(canvas, "SYSTEM ONLINE", 58f, 145f, 14f, red, true)
 
@@ -282,7 +311,7 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         text(canvas, "FACIAL INTERFACE", 1230f, 132f, 14f, white)
         text(canvas, "VOICE SYSTEM READY", 1230f, 164f, 14f, Color.rgb(145, 145, 155))
 
-        text(canvas, "I AM ULTRON", 700f, 845f, 25f, red, true)
+        text(canvas, "I AM ${activeAgentId.uppercase()}", 700f, 845f, 25f, red, true)
         text(canvas, "LISTENING  •  THINKING  •  RESPONDING",
             560f, 875f, 15f, Color.rgb(160, 150, 155))
 

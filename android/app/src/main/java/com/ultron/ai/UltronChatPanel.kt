@@ -172,6 +172,7 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
     }
 
     private fun renderAgents() {
+        (context as? MainActivity)?.setActiveAgent(selectedAgent)
         agentRow.removeAllViews()
         agentButtons.clear()
 
@@ -263,7 +264,7 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
             try {
                 val reply = client.askAgent(requestAgentId, message, sessionId)
                 val audio = try {
-                    client.synthesize(reply)
+                    client.synthesize(reply, agentId = requestAgentId)
                 } catch (voiceError: Exception) {
                     null
                 }
