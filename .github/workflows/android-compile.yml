@@ -1,0 +1,36 @@
+name: Android Compile Check
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - agnes-compile-check
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: android
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Compile Android Kotlin
+        run: gradle :app:compileDebugKotlin :app:compileDebugUnitTestKotlin --stacktrace

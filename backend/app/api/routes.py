@@ -7,7 +7,7 @@ from fastapi.responses import Response, StreamingResponse
 
 from ..core.config import settings
 from ..core.security import require_auth
-from ..models.schemas import AgentRequest, ChatRequest, IntentRequest, TTSRequest, VoiceRequest, VideoCreateRequest, CloudCreditRequest, CloudUsageRequest, CloudBudgetRequest
+from ..models.schemas import AgentRequest, ChatRequest, IntentRequest, TTSRequest, VoiceRequest, VideoCreateRequest, CloudCreditRequest, CloudUsageRequest, CloudBudgetRequest, AgnesVideoCreateRequest
 from ..services.command_service import CommandService
 from ..services.agents_service import AgentsService
 from ..services.elevenlabs_service import ElevenLabsService, TTSError
@@ -15,6 +15,7 @@ from ..services.grok_service import GrokError, GrokService
 from ..services.memory_service import MemoryService
 from ..services.youtube_service import YouTubeError, start_oauth, finish_oauth, connection_status
 from ..services.video_service import VideoService, VideoError
+from ..services.agnes_video_service import AgnesVideoError, AgnesVideoService
 from ..services.cloud_resource_service import (
     list_providers, list_credits, add_credit,
     record_usage, set_budget_limit, get_summary
@@ -29,6 +30,7 @@ memory = MemoryService()
 commands = CommandService()
 agents = AgentsService()
 video = VideoService(grok, eleven)
+agnes_video = AgnesVideoService()
 auth = [Depends(require_auth)]
 
 
@@ -210,6 +212,38 @@ async def create_video(request: VideoCreateRequest):
     try:
         return await video.create_video(request.topic)
     except VideoError as e:
+        raise HTTPException(400, str(e))
+
+
+# Agnes video generation - separate from the existing video service.
+@router.post("/agnes/video/create", dependencies=auth)
+async def create_agnes_video(request: AgnesVideoCreateRequest):
+    try:
+        return await agnes_video.create_video(
+            prompt=request.prompt,
+            mode=request.mode,
+            seconds=request.seconds,
+            size=request.size,
+            aspect_ratio=request.aspect_ratio,
+            model=request.model,
+            first_frame=request.first_frame,
+            last_frame=request.last_frame,
+            images=request.images,
+            audios=request.audios,
+            videos=request.videos,
+        )
+    except AgnesVideoError as e:
+        raise HTTPException(400, str(e))
+
+
+@router.get("/agnes/video/status", dependencies=auth)
+async def agnes_video_status(
+    video_id: str = Query(..., min_length=1, max_length=200),
+    model: str = Query(default=None, max_length=64),
+):
+    try:
+        return await agnes_video.get_video_status(video_id, model)
+    except AgnesVideoError as e:
         raise HTTPException(400, str(e))
 
 

@@ -35,6 +35,51 @@ class IntentRequest(BaseModel):
 class VideoCreateRequest(BaseModel):
     topic: str = Field(min_length=1, max_length=300)
 
+class AgnesVideoCreateRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=5000)
+    mode: Literal["text", "keyframe", "reference"] = "text"
+    seconds: Literal["4", "5", "6", "7", "8", "9", "10", "11", "12"] = "4"
+    size: Literal["720P", "1080P", "1K", "2K"] = "720P"
+    aspect_ratio: Literal["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"] = "9:16"
+    model: Optional[Literal["agnes-video-2.5", "agnes-video-2.5-flash"]] = None
+    first_frame: Optional[str] = Field(default=None, max_length=8192)
+    last_frame: Optional[str] = Field(default=None, max_length=8192)
+    images: Optional[list[str]] = Field(default=None, max_length=8)
+    audios: Optional[list[str]] = Field(default=None, max_length=3)
+    videos: Optional[list[str]] = Field(default=None, max_length=1)
+
+    @field_validator("prompt")
+    @classmethod
+    def validate_prompt(cls, value):
+        if not value.strip():
+            raise ValueError("prompt cannot be empty")
+        return value.strip()
+
+    @field_validator("first_frame", "last_frame")
+    @classmethod
+    def validate_frame_reference(cls, value):
+        if value is not None:
+            if not value.strip():
+                raise ValueError("frame reference cannot be empty")
+            if len(value) > 8192:
+                raise ValueError("frame reference is too long")
+            return value.strip()
+        return value
+
+    @field_validator("images", "audios", "videos")
+    @classmethod
+    def validate_media_references(cls, value):
+        if value is None:
+            return value
+
+        for reference in value:
+            if not reference.strip():
+                raise ValueError("media references cannot be empty")
+            if len(reference) > 8192:
+                raise ValueError("media reference is too long")
+
+        return [reference.strip() for reference in value]
+
 
 class AgentRequest(BaseModel):
     agent_id: str = Field(

@@ -48,6 +48,14 @@ class Settings:
 
         self.cloudflare_account_id = _s("CLOUDFLARE_ACCOUNT_ID")
         self.cloudflare_api_token = _s("CLOUDFLARE_API_TOKEN")
+        self.agnes_api_key = _s("AGNES_API_KEY")
+        self.agnes_base_url = _s(
+            "AGNES_BASE_URL", "https://apihub.agnes-ai.com/v1"
+        ).rstrip("/")
+        self.agnes_video_model = _s(
+            "AGNES_VIDEO_MODEL", "agnes-video-2.5"
+        )
+
         self.app_token = _s("ULTRON_APP_TOKEN")
         self.rate_limit_per_min = min(600, max(1, _num("RATE_LIMIT_PER_MIN", 30, int)))
         self.http_timeout = min(180.0, max(5.0, _num("HTTP_TIMEOUT", 60, float)))

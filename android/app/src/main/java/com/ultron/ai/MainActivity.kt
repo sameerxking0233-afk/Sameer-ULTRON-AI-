@@ -274,23 +274,49 @@ class UltronDashboard(context: android.content.Context) : View(context) {
             )
 
             if (MainActivity.isUltronSpeaking) {
-                val mouthPulse = (sin(t * 24f) + 1f) / 2f
-                val mouthHeight = 2.5f + mouthPulse * 8f
-                p.shader = null
-                p.style = Paint.Style.FILL
-                p.color = Color.argb(210, 5, 4, 7)
-                canvas.drawOval(
-                    RectF(748f, 520f - mouthHeight / 2f,
-                        852f, 520f + mouthHeight / 2f), p
-                )
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 1.3f
-                p.color = Color.argb(170, 190, 195, 205)
-                canvas.drawArc(
-                    RectF(750f, 515f, 850f, 526f),
-                    8f, 164f, false, p
-                )
-            }
+
+                            val mouthPulse = (sin(t * 24f) + 1f) / 2f
+
+                            // Normalized mouth positions relative to each agent image.
+                            val mouthSpec = when (activeAgentId) {
+                                "ultron" -> floatArrayOf(0.50f, 0.535f, 0.18f, 0.012f)
+                                "venom"  -> floatArrayOf(0.50f, 0.610f, 0.13f, 0.009f)
+                                "thor"   -> floatArrayOf(0.50f, 0.590f, 0.15f, 0.010f)
+                                "sunday" -> floatArrayOf(0.60f, 0.455f, 0.13f, 0.013f)
+                                "jarvis" -> floatArrayOf(0.50f, 0.575f, 0.18f, 0.010f)
+                                else     -> floatArrayOf(0.50f, 0.625f, 0.18f, 0.012f)
+                            }
+
+                            val mouthCenterX = left + drawW * mouthSpec[0]
+                            val mouthCenterY = top + drawH * mouthSpec[1]
+                            val mouthWidth = drawW * mouthSpec[2]
+                            val mouthHeight = drawH * (0.004f + mouthSpec[3] * mouthPulse)
+
+                            p.shader = null
+                            p.style = Paint.Style.FILL
+                            p.color = Color.argb(145, 5, 4, 7)
+                            canvas.drawOval(
+                                RectF(
+                                    mouthCenterX - mouthWidth / 2f,
+                                    mouthCenterY - mouthHeight / 2f,
+                                    mouthCenterX + mouthWidth / 2f,
+                                    mouthCenterY + mouthHeight / 2f
+                                ), p
+                            )
+
+                            p.style = Paint.Style.STROKE
+                            p.strokeWidth = 1.3f
+                            p.color = Color.argb(150, 190, 195, 205)
+                            canvas.drawArc(
+                                RectF(
+                                    mouthCenterX - mouthWidth / 2f,
+                                    mouthCenterY - mouthHeight,
+                                    mouthCenterX + mouthWidth / 2f,
+                                    mouthCenterY + mouthHeight,
+                                ),
+                                8f, 164f, false, p
+                            )
+                        }
 
             p.style = Paint.Style.STROKE
             p.strokeWidth = 2.5f

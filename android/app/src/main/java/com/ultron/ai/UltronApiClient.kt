@@ -5,11 +5,29 @@ import org.json.JSONArray
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLEncoder
 
 data class UltronAgent(
     val id: String,
     val name: String,
     val role: String
+)
+
+data class UltronIntent(
+    val matched: Boolean,
+    val action: String = "",
+    val target: String = "",
+    val needsConfirmation: Boolean = false,
+    val label: String = ""
+)
+
+
+data class AgnesVideoResult(
+    val videoId: String,
+    val status: String,
+    val progress: Double,
+    val videoUrl: String? = null,
+    val error: String? = null
 )
 
 class UltronApiClient(
@@ -58,6 +76,21 @@ class UltronApiClient(
         } finally {
             connection.disconnect()
         }
+    }
+
+    fun parseIntent(text: String): UltronIntent {
+        if (text.isBlank()) throw IOException("कमांड खाली है")
+
+        val body = JSONObject().put("text", text)
+        val result = request("/api/intent", "POST", body)
+
+        return UltronIntent(
+            matched = result.optBoolean("matched", false),
+            action = result.optString("action"),
+            target = result.optString("target"),
+            needsConfirmation = result.optBoolean("needs_confirmation", false),
+            label = result.optString("label")
+        )
     }
 
     fun getAgents(): List<UltronAgent> {
@@ -150,4 +183,63 @@ class UltronApiClient(
         return result.optString("reply").takeIf { it.isNotBlank() }
             ?: throw IOException("AI से खाली जवाब मिला")
     }
+
+    fun createAgnesTextVideo(
+        prompt: String,
+        seconds: String,
+        size: String,
+        aspectRatio: String
+    ): AgnesVideoResult {
+        if (prompt.isBlank()) throw IOException("वीडियो prompt खाली है")
+
+        val body = JSONObject().apply {
+            put("prompt", prompt.trim())
+            put("mode", "text")
+            put("seconds", seconds)
+            put("size", size)
+            put("aspect_ratio", aspectRatio)
+        }
+
+        val result = request("/api/agnes/video/create", "POST", body)
+        val id = result.optString("video_id").trim()
+        if (id.isBlank()) throw IOException("Agnes ने Video ID नहीं दी")
+
+        return AgnesVideoResult(
+            videoId = id,
+            status = result.optString("status", "queued"),
+            progress = result.optDouble("progress", 0.0)
+        )
+    }
+
+    fun getAgnesVideoStatus(videoId: String): AgnesVideoResult {
+        if (videoId.isBlank()) throw IOException("Video ID खाली है")
+
+        val encodedId = URLEncoder.encode(videoId.trim(), "UTF-8")
+        val result = request(
+            "/api/agnes/video/status?video_id=$encodedId"
+        )
+
+        val id = result.optString("video_id").trim()
+        val state = result.optString("status").trim()
+        if (id.isBlank() || state.isBlank()) {
+            throw IOException("Agnes status response अधूरा है")
+        }
+
+        val url = if (
+            result.has("video_url") && !result.isNull("video_url")
+        ) result.optString("video_url").takeIf { it.isNotBlank() } else null
+
+        val error = if (
+            result.has("error") && !result.isNull("error")
+        ) result.optString("error").takeIf { it.isNotBlank() } else null
+
+        return AgnesVideoResult(
+            videoId = id,
+            status = state,
+            progress = result.optDouble("progress", 0.0),
+            videoUrl = url,
+            error = error
+        )
+    }
+
 }

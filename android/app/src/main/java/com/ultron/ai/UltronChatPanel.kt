@@ -1,5 +1,13 @@
 package com.ultron.ai
 
+import java.time.format.DateTimeFormatter
+import java.time.LocalDateTime
+import android.os.BatteryManager
+import android.provider.Settings
+import android.provider.AlarmClock
+import android.net.Uri
+import android.content.IntentFilter
+import android.content.Intent
 import android.app.AlertDialog
 import android.media.MediaPlayer
 import android.speech.tts.TextToSpeech
@@ -33,6 +41,8 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
     private var pendingSpeech: Pair<String, String>? = null
     private var activeSpeechLocale: Locale? = null
 
+    private val agentRequestGeneration = java.util.concurrent.atomic.AtomicInteger(0)
+    private var lastAgnesVideoId: String? = null
     private var selectedAgent = "ultron"
     private var agents = listOf(
         UltronAgent("ultron", "ULTRON", "मुख्य AI नियंत्रक"),
@@ -95,6 +105,16 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
         agentRow.orientation = LinearLayout.HORIZONTAL
         agentScroll.addView(agentRow)
         top.addView(agentScroll, LinearLayout.LayoutParams(0, dp(48), 1f))
+
+        val videoButton = Button(context).apply {
+            text = "VIDEO"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(125, 20, 30))
+            setOnClickListener { showAgnesVideoStudio() }
+        }
+        top.addView(videoButton, LinearLayout.LayoutParams(dp(64), dp(44)))
+
 
         val settings = Button(context).apply {
             text = "⚙"
@@ -211,11 +231,15 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
 
     private fun loadAgents() {
         val client = makeClient() ?: return
+        val requestGeneration = agentRequestGeneration.incrementAndGet()
         status.text = "● CONNECTING..."
         executor.execute {
             try {
                 val result = client.getAgents()
                 mainHandler.post {
+                    if (!isAttachedToWindow) return@post
+                    if (requestGeneration != agentRequestGeneration.get()) return@post
+
                     if (result.isNotEmpty()) {
                         agents = result
                         if (agents.none { it.id == selectedAgent }) {
@@ -227,6 +251,9 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
                 }
             } catch (e: Exception) {
                 mainHandler.post {
+                    if (!isAttachedToWindow) return@post
+                    if (requestGeneration != agentRequestGeneration.get()) return@post
+
                     status.text = "● CONNECTION ERROR"
                     appendMessage("SYSTEM", e.message ?: "Backend से कनेक्शन नहीं हुआ")
                 }
@@ -257,19 +284,42 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
 
         messageInput.setText("")
         appendMessage("YOU", message)
-        status.text = "● ${requestAgentId.uppercase()} THINKING..."
+        status.text = "● COMMAND CHECK..."
         sendButton.isEnabled = false
 
         executor.execute {
             try {
+                val parsedIntent = try {
+                    client.parseIntent(message)
+                } catch (_: Exception) {
+                    null
+                }
+
+                if (parsedIntent?.matched == true) {
+                    mainHandler.post {
+                            if (!isAttachedToWindow) return@post
+                        try {
+                            handleUltronIntent(parsedIntent, message)
+                        } catch (_: Exception) {
+                            appendMessage("SYSTEM", "आदेश पूरा नहीं हो पाया। कृपया दोबारा कोशिश करें।")
+                            status.text = "● COMMAND FAILED"
+                            speakUltronActionReply("जी सर, आदेश पूरा नहीं हो पाया। कृपया दोबारा कोशिश करें।")
+                        } finally {
+                            sendButton.isEnabled = true
+                        }
+                    }
+                    return@execute
+                }
+
                 val reply = client.askAgent(requestAgentId, message, sessionId)
                 val audio = try {
                     client.synthesize(reply, agentId = requestAgentId)
-                } catch (voiceError: Exception) {
+                } catch (_: Exception) {
                     null
                 }
 
                 mainHandler.post {
+                        if (!isAttachedToWindow) return@post
                     appendMessage(requestAgentId.uppercase(), reply)
                     if (audio != null) {
                         status.text = "● ELEVENLABS VOICE"
@@ -282,6 +332,7 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
                 }
             } catch (e: Exception) {
                 mainHandler.post {
+                        if (!isAttachedToWindow) return@post
                     appendMessage("SYSTEM", e.message ?: "जवाब प्राप्त नहीं हुआ")
                     status.text = "● REQUEST FAILED"
                     sendButton.isEnabled = true
@@ -290,7 +341,246 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
         }
     }
 
+    private fun parseAlarmTime(text: String): Pair<Int, Int>? {
+        return AlarmTimeParser.parse(text)
+    }
+
+    private fun handleUltronIntent(command: UltronIntent, originalText: String) {
+        val label = command.label.ifBlank { command.target }
+
+        if (command.action == "set_alarm") {
+            val alarmTime = parseAlarmTime(originalText)
+            if (alarmTime == null) {
+                appendMessage(
+                    "SYSTEM",
+                    "समय स्पष्ट नहीं है। AM/PM या सुबह/शाम बताइए, जैसे: सुबह 7 बजे अलार्म लगाओ।"
+                )
+                status.text = "● NEEDS ALARM TIME"
+                speakUltronActionReply(
+                    "जी सर, अलार्म लगाने के लिए समय स्पष्ट नहीं है। कृपया सुबह या शाम के साथ समय बताइए।"
+                )
+                return
+            }
+
+            val (hour, minute) = alarmTime
+            val alarmIntent = Intent(AlarmClock.ACTION_SET_ALARM)
+                .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                .putExtra(AlarmClock.EXTRA_MESSAGE, "ULTRON Alarm")
+
+            try {
+                context.startActivity(alarmIntent)
+                appendMessage(
+                    "SYSTEM",
+                    "Clock ऐप में ${String.format("%02d:%02d", hour, minute)} का अलार्म तैयार है। वहाँ पुष्टि करें।"
+                )
+                status.text = "● ALARM HANDOFF"
+                speakUltronActionReply("जी सर, ${String.format("%02d:%02d", hour, minute)} का अलार्म Clock ऐप में तैयार है। वहाँ पुष्टि कर दीजिए।")
+            } catch (_: Exception) {
+                appendMessage("SYSTEM", "इस फोन में अलार्म सेट करने वाली Clock ऐप उपलब्ध नहीं मिली।")
+                status.text = "● ALARM UNAVAILABLE"
+                speakUltronActionReply(
+                    "जी सर, इस फोन में अलार्म लगाने वाली Clock ऐप उपलब्ध नहीं मिल रही है।"
+                )
+            }
+            return
+        }
+
+        if (command.needsConfirmation) {
+            val description = when (command.action) {
+                "open_dialer" -> "फोन का डायलर खोलने की अनुमति दें?"
+                "open_sms" -> "SMS लिखने वाली स्क्रीन खोलने की अनुमति दें? संदेश अपने-आप नहीं भेजा जाएगा।"
+                else -> "$label के लिए अनुमति दें?"
+            }
+
+            AlertDialog.Builder(context)
+                .setTitle("ULTRON अनुमति")
+                .setMessage(description)
+                .setNegativeButton("रद्द करें") { dialog, _ ->
+                    dialog.dismiss()
+                    appendMessage("SYSTEM", "आदेश रद्द कर दिया गया।")
+                    status.text = "● COMMAND CANCELLED"
+                    speakUltronActionReply("जी सर, आदेश रद्द कर दिया गया है।")
+                }
+                .setPositiveButton("अनुमति दें") { dialog, _ ->
+                    dialog.dismiss()
+                    executeUltronAction(command)
+                }
+                .show()
+            return
+        }
+
+        executeUltronAction(command)
+    }
+
+    private fun launchInstalledApp(packageName: String, fallbackUrl: String): Boolean {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+
+        if (launchIntent != null) {
+            try {
+                context.startActivity(launchIntent)
+                return true
+            } catch (_: Exception) {
+                // ऐप लॉन्च न हो तो वेब लिंक का fallback इस्तेमाल करें।
+            }
+        }
+
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse(fallbackUrl))
+        )
+        return false
+    }
+
+    private fun executeUltronAction(command: UltronIntent) {
+        var voiceReply: String? = null
+        var commandStatus = "● COMMAND COMPLETE"
+        try {
+            when (command.action) {
+                "open_app" -> {
+                    when (command.target.lowercase()) {
+                        "youtube" -> {
+                            val openedApp = launchInstalledApp(
+                                "com.google.android.youtube",
+                                "https://www.youtube.com"
+                            )
+                            if (openedApp) {
+                                appendMessage("SYSTEM", "YouTube ऐप खोल दिया।")
+                                voiceReply = "जी सर, YouTube ऐप खोल दिया है।"
+                            } else {
+                                appendMessage("SYSTEM", "YouTube ब्राउज़र में खोला।")
+                                voiceReply = "जी सर, YouTube ऐप नहीं मिला, इसलिए ब्राउज़र में खोल दिया है।"
+                            }
+                        }
+
+                        "chrome" -> {
+                            val openedApp = launchInstalledApp(
+                                "com.android.chrome",
+                                "https://www.google.com"
+                            )
+                            if (openedApp) {
+                                appendMessage("SYSTEM", "Chrome ऐप खोल दिया।")
+                                voiceReply = "जी सर, Chrome खोल दिया है।"
+                            } else {
+                                appendMessage("SYSTEM", "Chrome नहीं मिला; डिफ़ॉल्ट ब्राउज़र खोला।")
+                                voiceReply = "जी सर, Chrome ऐप नहीं मिला, इसलिए डिफ़ॉल्ट ब्राउज़र खोल दिया है।"
+                            }
+                        }
+
+                        "whatsapp" -> {
+                            val openedApp = launchInstalledApp(
+                                "com.whatsapp",
+                                "https://wa.me/"
+                            )
+                            if (openedApp) {
+                                appendMessage("SYSTEM", "WhatsApp ऐप खोल दिया।")
+                                voiceReply = "जी सर, WhatsApp खोल दिया है।"
+                            } else {
+                                appendMessage("SYSTEM", "WhatsApp ऐप नहीं मिला; WhatsApp लिंक खोला।")
+                                voiceReply = "जी सर, WhatsApp ऐप नहीं मिला, इसलिए WhatsApp लिंक खोल दिया है।"
+                            }
+                        }
+
+                        else -> {
+                            appendMessage("SYSTEM", "यह ऐप अभी समर्थित नहीं है: ${command.target}")
+                            commandStatus = "● UNSUPPORTED APP"
+                            voiceReply = "जी सर, ${command.target} ऐप अभी समर्थित नहीं है।"
+                        }
+                    }
+                }
+
+                "open_settings" -> {
+                    val settingsAction = when (command.target.lowercase()) {
+                        "wifi" -> Settings.ACTION_WIFI_SETTINGS
+                        "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
+                        else -> Settings.ACTION_SETTINGS
+                    }
+                    context.startActivity(Intent(settingsAction))
+                    appendMessage("SYSTEM", "${command.label.ifBlank { "सेटिंग्स" }} खोल दी गईं।")
+                    voiceReply = "जी सर, ${command.label.ifBlank { "सेटिंग्स" }} खोल दी हैं।"
+                }
+
+                "tell_time" -> {
+                    val now = LocalDateTime.now()
+                    val time = now.format(DateTimeFormatter.ofPattern("hh:mm a"))
+                    val date = now.format(DateTimeFormatter.ofPattern("dd MMMM yyyy"))
+                    appendMessage("ULTRON", "अभी समय $time है और तारीख $date है।")
+                    voiceReply = "जी सर, अभी समय $time है और तारीख $date है।"
+                }
+
+                "read_battery" -> {
+                    val battery = context.registerReceiver(
+                        null,
+                        IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+                    )
+                    val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+                    val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+                    if (level >= 0 && scale > 0) {
+                        val percent = (level * 100) / scale
+                        appendMessage("ULTRON", "फोन की बैटरी ${percent}% है।")
+                        voiceReply = "जी सर, आपके फोन की बैटरी ${percent}% है।"
+                    } else {
+                        appendMessage("SYSTEM", "बैटरी की जानकारी नहीं मिल सकी।")
+                        voiceReply = "जी सर, अभी फोन की बैटरी की जानकारी नहीं मिल पा रही है।"
+                    }
+                }
+
+                "open_dialer" -> {
+                    context.startActivity(Intent(Intent.ACTION_DIAL))
+                    appendMessage("SYSTEM", "डायलर खोल दिया। कॉल अपने-आप नहीं की गई।")
+                    voiceReply = "जी सर, डायलर खोल दिया है। कॉल अपने-आप नहीं की गई है।"
+                }
+
+                "open_sms" -> {
+                    context.startActivity(
+                        Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:"))
+                    )
+                    appendMessage("SYSTEM", "SMS स्क्रीन खोल दी। कोई संदेश अपने-आप नहीं भेजा गया।")
+                    voiceReply = "जी सर, SMS स्क्रीन खोल दी है। कोई संदेश अपने-आप नहीं भेजा गया है।"
+                }
+
+                else -> {
+                    appendMessage("SYSTEM", "यह आदेश पहचाना गया, लेकिन इसका एक्शन अभी उपलब्ध नहीं है।")
+                    status.text = "● ACTION NOT IMPLEMENTED"
+                    speakUltronActionReply("जी सर, यह एक्शन अभी उपलब्ध नहीं है।")
+                    return
+                }
+            }
+
+            status.text = commandStatus
+            voiceReply?.let { speakUltronActionReply(it) }
+        } catch (e: Exception) {
+            appendMessage("SYSTEM", "आदेश पूरा नहीं हुआ: ${e.message ?: "ऐप या सेटिंग उपलब्ध नहीं है"}")
+            status.text = "● ACTION FAILED"
+            speakUltronActionReply("जी सर, यह आदेश पूरा नहीं हो सका। कृपया दोबारा कोशिश कीजिए।")
+        }
+    }
+
+    private fun speakUltronActionReply(reply: String) {
+        if (reply.isBlank()) return
+        status.text = "● ULTRON VOICE REQUEST"
+        executor.execute {
+            val audio = try {
+                makeClient()?.synthesize(reply, agentId = "ultron")
+            } catch (_: Exception) {
+                null
+            }
+            mainHandler.post {
+                if (!isAttachedToWindow) return@post
+
+                if (audio != null) {
+                    status.text = "● ULTRON ELEVENLABS VOICE"
+                    playElevenLabsAudio(audio, reply, "ultron")
+                } else {
+                    status.text = "● ULTRON VOICE FALLBACK"
+                    speakReply(reply, "ultron")
+                }
+            }
+        }
+    }
+
     private fun playElevenLabsAudio(audio: ByteArray, reply: String, agentId: String) {
+        if (!isAttachedToWindow) return
+
         try {
             elevenPlayer?.release()
             elevenPlayer = null
@@ -304,6 +594,15 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
             player.setDataSource(audioFile.absolutePath)
 
             player.setOnPreparedListener {
+                if (!isAttachedToWindow) {
+                    MainActivity.setUltronSpeaking(false)
+                    try { it.release() } catch (_: Exception) { }
+                    if (elevenPlayer === it) elevenPlayer = null
+                    if (elevenAudioFile == audioFile) elevenAudioFile = null
+                    audioFile.delete()
+                    return@setOnPreparedListener
+                }
+
                 MainActivity.setUltronSpeaking(true)
                 it.start()
             }
@@ -322,8 +621,11 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
                 if (elevenPlayer === mp) elevenPlayer = null
                 if (elevenAudioFile == audioFile) elevenAudioFile = null
                 audioFile.delete()
-                status.text = "● ANDROID TTS FALLBACK"
-                speakReply(reply, agentId)
+
+                if (isAttachedToWindow) {
+                    status.text = "● ANDROID TTS FALLBACK"
+                    speakReply(reply, agentId)
+                }
                 true
             }
 
@@ -334,8 +636,11 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
             elevenPlayer = null
             elevenAudioFile?.delete()
             elevenAudioFile = null
-            status.text = "● ANDROID TTS FALLBACK"
-            speakReply(reply, agentId)
+
+            if (isAttachedToWindow) {
+                status.text = "● ANDROID TTS FALLBACK"
+                speakReply(reply, agentId)
+            }
         }
     }
 
@@ -463,6 +768,14 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
         engine.setSpeechRate(profile.second)
     }
 
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (tts == null) {
+            ttsReady = false
+            initSpeechEngine()
+        }
+    }
+
     override fun onDetachedFromWindow() {
         MainActivity.setUltronSpeaking(false)
         elevenPlayer?.let { player ->
@@ -562,4 +875,173 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
         }
         dialog.show()
     }
+
+    private fun showAgnesVideoStudio() {
+        val form = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(8), dp(16), dp(4))
+        }
+
+        val promptInput = EditText(context).apply {
+            hint = "Describe the video you want to create..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.LTGRAY)
+            inputType = InputType.TYPE_CLASS_TEXT or
+                InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            minLines = 3
+            maxLines = 5
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            setBackgroundColor(Color.rgb(40, 40, 48))
+        }
+        form.addView(promptInput, LinearLayout.LayoutParams(
+            LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT
+        ))
+
+        fun addChoice(labelText: String, values: List<String>, selected: Int): Spinner {
+            form.addView(label(labelText, 12f, Color.LTGRAY).apply {
+                setPadding(0, dp(10), 0, dp(3))
+            })
+            return Spinner(context).apply {
+                adapter = ArrayAdapter(
+                    context,
+                    android.R.layout.simple_spinner_dropdown_item,
+                    values
+                )
+                setSelection(selected)
+            }.also {
+                form.addView(it, LinearLayout.LayoutParams(
+                    LayoutParams.MATCH_PARENT, dp(44)
+                ))
+            }
+        }
+
+        val duration = addChoice(
+            "DURATION",
+            (4..12).map { it.toString() },
+            0
+        )
+        val resolution = addChoice(
+            "RESOLUTION",
+            listOf("720P", "1080P", "1K", "2K"),
+            0
+        )
+        val ratio = addChoice(
+            "ASPECT RATIO",
+            listOf("9:16", "16:9", "1:1", "4:3", "3:4", "21:9"),
+            0
+        )
+
+        val dialog = AlertDialog.Builder(context)
+            .setTitle("ULTRON • AGNES VIDEO STUDIO")
+            .setView(form)
+            .setNegativeButton("CLOSE", null)
+            .setNeutralButton("CHECK STATUS", null)
+            .setPositiveButton("GENERATE", null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val prompt = promptInput.text.toString().trim()
+                if (prompt.isBlank()) {
+                    promptInput.error = "Video prompt लिखो"
+                    return@setOnClickListener
+                }
+
+                val client = makeClient() ?: return@setOnClickListener
+                val secondsValue = duration.selectedItem.toString()
+                val sizeValue = resolution.selectedItem.toString()
+                val ratioValue = ratio.selectedItem.toString()
+
+                status.text = "● AGNES REQUEST SENDING"
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = false
+
+                executor.execute {
+                    try {
+                        val result = client.createAgnesTextVideo(
+                            prompt, secondsValue, sizeValue, ratioValue
+                        )
+                        mainHandler.post {
+                            lastAgnesVideoId = result.videoId
+                            appendMessage(
+                                "AGNES",
+                                "Video request accepted.\n" +
+                                    "ID: ${result.videoId}\n" +
+                                    "Status: ${result.status}\n" +
+                                    "Progress: ${result.progress}%\n" +
+                                    "Use CHECK STATUS to track it."
+                            )
+                            status.text = "● AGNES ${result.status.uppercase()}"
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        }
+                    } catch (e: Exception) {
+                        mainHandler.post {
+                            appendMessage("AGNES ERROR", e.message ?: "Video request failed")
+                            status.text = "● AGNES REQUEST FAILED"
+                            dialog.getButton(AlertDialog.BUTTON_POSITIVE).isEnabled = true
+                        }
+                    }
+                }
+            }
+
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val id = lastAgnesVideoId
+                if (id.isNullOrBlank()) {
+                    val idInput = EditText(context).apply {
+                        hint = "Paste Agnes Video ID"
+                        setSingleLine(true)
+                    }
+                    AlertDialog.Builder(context)
+                        .setTitle("CHECK VIDEO STATUS")
+                        .setView(idInput)
+                        .setNegativeButton("CANCEL", null)
+                        .setPositiveButton("CHECK") { _, _ ->
+                            val enteredId = idInput.text.toString().trim()
+                            if (enteredId.isNotBlank()) checkAgnesStatus(enteredId)
+                            else appendMessage("AGNES", "Video ID खाली है")
+                        }
+                        .show()
+                } else {
+                    checkAgnesStatus(id)
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun checkAgnesStatus(videoId: String) {
+        val client = makeClient() ?: return
+        status.text = "● CHECKING AGNES STATUS"
+
+        executor.execute {
+            try {
+                val result = client.getAgnesVideoStatus(videoId)
+                mainHandler.post {
+                    lastAgnesVideoId = result.videoId
+                    val details = buildString {
+                        append("ID: ${result.videoId}\n")
+                        append("Status: ${result.status}\n")
+                        append("Progress: ${result.progress}%")
+                        if (result.videoUrl != null) {
+                            append("\nVideo URL: ${result.videoUrl}")
+                        }
+                        if (result.error != null) {
+                            append("\nError: ${result.error}")
+                        }
+                    }
+                    appendMessage("AGNES STATUS", details)
+                    status.text = "● AGNES ${result.status.uppercase()}"
+                }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    appendMessage(
+                        "AGNES ERROR",
+                        e.message ?: "Status check failed"
+                    )
+                    status.text = "● AGNES STATUS FAILED"
+                }
+            }
+        }
+    }
+
 }
