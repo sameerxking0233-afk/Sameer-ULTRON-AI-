@@ -85,7 +85,7 @@ class AgentRequest(BaseModel):
     agent_id: str = Field(
         min_length=1,
         max_length=20,
-        pattern=r"^(ultron|venom|thor|sunday|jarvis)$",
+        pattern=r"^(ultron|venom|thor|sunday|jarvis|doom)$",
     )
     text: str = Field(min_length=1, max_length=4000)
     session_id: str = Field(**SESSION)
