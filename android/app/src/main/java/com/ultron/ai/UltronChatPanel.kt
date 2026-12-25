@@ -49,7 +49,8 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
         UltronAgent("venom", "VENOM", "साइबर सुरक्षा विशेषज्ञ"),
         UltronAgent("thor", "THOR", "फोन और डिवाइस सहायक"),
         UltronAgent("sunday", "SUNDAY", "दैनिक कार्य सहायक"),
-        UltronAgent("jarvis", "JARVIS", "रिसर्च और ज्ञान विशेषज्ञ")
+        UltronAgent("jarvis", "JARVIS", "रिसर्च और ज्ञान विशेषज्ञ"),
+        UltronAgent("doom", "DOOM", "कोडिंग और सॉफ्टवेयर इंजीनियरिंग विशेषज्ञ")
     )
 
     private val agentRow = LinearLayout(context)
@@ -203,8 +204,10 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
                 setTextColor(Color.WHITE)
                 setPadding(dp(8), 0, dp(8), 0)
                 setBackgroundColor(
-                    if (agent.id == selectedAgent) Color.rgb(175, 20, 30)
-                    else Color.rgb(38, 38, 46)
+                    if (agent.id == selectedAgent) {
+                        if (agent.id == "doom") Color.rgb(20, 150, 75)
+                        else Color.rgb(175, 20, 30)
+                    } else Color.rgb(38, 38, 46)
                 )
                 setOnClickListener {
                     selectedAgent = agent.id
