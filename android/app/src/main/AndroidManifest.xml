@@ -16,6 +16,9 @@
         android:label="ULTRON AI"
         android:theme="@style/Theme.Ultron">
         <activity
+            android:name=".CodingRoomActivity"
+            android:exported="false" />
+        <activity
             android:name=".MainActivity"
             android:exported="true">
             <intent-filter>

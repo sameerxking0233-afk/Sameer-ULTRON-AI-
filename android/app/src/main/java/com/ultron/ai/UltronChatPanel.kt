@@ -116,6 +116,20 @@ class UltronChatPanel(context: Context) : FrameLayout(context) {
         }
         top.addView(videoButton, LinearLayout.LayoutParams(dp(64), dp(44)))
 
+        val codeButton = Button(context).apply {
+            text = "CODE"
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            setBackgroundColor(Color.rgb(35, 75, 105))
+            setOnClickListener {
+                context.startActivity(
+                    Intent(context, CodingRoomActivity::class.java)
+                )
+            }
+        }
+        top.addView(codeButton, LinearLayout.LayoutParams(dp(62), dp(44)))
+
+
 
         val settings = Button(context).apply {
             text = "⚙"

@@ -30,6 +30,20 @@ data class AgnesVideoResult(
     val error: String? = null
 )
 
+data class CodingRoomEntry(
+    val name: String,
+    val path: String,
+    val type: String,
+    val size: Long?
+)
+
+data class CodingRoomFile(
+    val path: String,
+    val size: Long,
+    val content: String,
+    val readOnly: Boolean
+)
+
 class UltronApiClient(
     private val baseUrl: String,
     private val token: String
@@ -76,6 +90,59 @@ class UltronApiClient(
         } finally {
             connection.disconnect()
         }
+    }
+
+    fun getCodingRoomTree(
+        path: String = ".",
+        limit: Int = 100,
+        offset: Int = 0
+    ): List<CodingRoomEntry> {
+        if (path.isBlank()) throw IOException("Folder path खाली है")
+        if (limit !in 1..200 || offset !in 0..100000) {
+            throw IOException("Coding Room pagination invalid है")
+        }
+
+        val encodedPath = URLEncoder.encode(path, "UTF-8")
+        val result = request(
+            "/api/coding-room/tree?path=$encodedPath&limit=$limit&offset=$offset"
+        )
+        val entries = result.optJSONArray("entries")
+            ?: throw IOException("Project Explorer response अधूरा है")
+
+        return buildList {
+            for (index in 0 until entries.length()) {
+                val item = entries.optJSONObject(index) ?: continue
+                val name = item.optString("name").takeIf { it.isNotBlank() }
+                    ?: continue
+                val itemPath = item.optString("path").takeIf { it.isNotBlank() }
+                    ?: continue
+                val type = item.optString("type").takeIf { it.isNotBlank() }
+                    ?: continue
+                val size = if (item.isNull("size")) null else item.optLong("size")
+
+                add(CodingRoomEntry(name, itemPath, type, size))
+            }
+        }
+    }
+
+    fun getCodingRoomFile(path: String): CodingRoomFile {
+        if (path.isBlank()) throw IOException("File path खाली है")
+
+        val encodedPath = URLEncoder.encode(path, "UTF-8")
+        val result = request("/api/coding-room/file?path=$encodedPath")
+        val filePath = result.optString("path")
+        val content = result.optString("content")
+
+        if (filePath.isBlank() || !result.has("content")) {
+            throw IOException("Code Viewer response अधूरा है")
+        }
+
+        return CodingRoomFile(
+            path = filePath,
+            size = result.optLong("size"),
+            content = content,
+            readOnly = result.optBoolean("read_only", true)
+        )
     }
 
     fun parseIntent(text: String): UltronIntent {
