@@ -21,8 +21,10 @@ from ..services.cloud_resource_service import (
     record_usage, set_budget_limit, get_summary
 )
 
+from .coding_room_routes import router as coding_room_router
 log = logging.getLogger("ultron.api")
 router = APIRouter(prefix="/api")
+router.include_router(coding_room_router)
 
 grok = GrokService()
 eleven = ElevenLabsService()
