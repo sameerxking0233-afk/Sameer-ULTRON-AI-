@@ -66,6 +66,11 @@ class UltronDashboard(context: android.content.Context) : View(context) {
     private val red = Color.rgb(255, 25, 35)
     private val white = Color.rgb(240, 240, 245)
     private val dark = Color.rgb(5, 6, 10)
+    private val accent: Int
+        get() = if (activeAgentId == "doom") Color.rgb(57, 255, 90) else red
+    private fun accentColor(alpha: Int): Int = Color.argb(
+        alpha, Color.red(accent), Color.green(accent), Color.blue(accent)
+    )
 
     private var activeAgentId = "ultron"
     private var robotBitmap: Bitmap? =
@@ -78,6 +83,7 @@ class UltronDashboard(context: android.content.Context) : View(context) {
             "thor" -> R.drawable.thor_agent
             "sunday" -> R.drawable.sunday_agent
             "jarvis" -> R.drawable.jarvis_agent
+            "doom" -> R.drawable.doom_agent
             else -> return
         }
 
@@ -226,14 +232,14 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         p.shader = null
         p.style = Paint.Style.STROKE
         p.strokeWidth = 1.5f
-        p.color = Color.argb(35, 255, 30, 40)
+        p.color = accentColor(35)
         for (r in listOf(310f, 335f, 360f)) {
             canvas.drawCircle(800f, 440f, r, p)
         }
 
         canvas.save()
         canvas.rotate((t * 12f) % 360f, 800f, 440f)
-        p.color = Color.argb(130, 255, 25, 35)
+        p.color = accentColor(130)
         p.strokeWidth = 3f
         canvas.drawArc(RectF(440f, 80f, 1160f, 800f), 10f, 45f, false, p)
         canvas.drawArc(RectF(440f, 80f, 1160f, 800f), 190f, 45f, false, p)
@@ -244,8 +250,8 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         p.shader = RadialGradient(
             800f, 440f, 370f,
             intArrayOf(
-                Color.argb((35 + pulse * 35).toInt(), 255, 0, 15),
-                Color.argb(35, 180, 0, 10),
+                accentColor((35 + pulse * 35).toInt()),
+                if (activeAgentId == "doom") Color.argb(35, 0, 90, 25) else Color.argb(35, 180, 0, 10),
                 Color.TRANSPARENT
             ),
             null, Shader.TileMode.CLAMP
@@ -274,27 +280,53 @@ class UltronDashboard(context: android.content.Context) : View(context) {
             )
 
             if (MainActivity.isUltronSpeaking) {
-                val mouthPulse = (sin(t * 24f) + 1f) / 2f
-                val mouthHeight = 2.5f + mouthPulse * 8f
-                p.shader = null
-                p.style = Paint.Style.FILL
-                p.color = Color.argb(210, 5, 4, 7)
-                canvas.drawOval(
-                    RectF(748f, 520f - mouthHeight / 2f,
-                        852f, 520f + mouthHeight / 2f), p
-                )
-                p.style = Paint.Style.STROKE
-                p.strokeWidth = 1.3f
-                p.color = Color.argb(170, 190, 195, 205)
-                canvas.drawArc(
-                    RectF(750f, 515f, 850f, 526f),
-                    8f, 164f, false, p
-                )
-            }
+
+                            val mouthPulse = (sin(t * 24f) + 1f) / 2f
+
+                            // Normalized mouth positions relative to each agent image.
+                            val mouthSpec = when (activeAgentId) {
+                                "ultron" -> floatArrayOf(0.50f, 0.535f, 0.18f, 0.012f)
+                                "venom"  -> floatArrayOf(0.50f, 0.610f, 0.13f, 0.009f)
+                                "thor"   -> floatArrayOf(0.50f, 0.590f, 0.15f, 0.010f)
+                                "sunday" -> floatArrayOf(0.60f, 0.455f, 0.13f, 0.013f)
+                                "jarvis" -> floatArrayOf(0.50f, 0.575f, 0.18f, 0.010f)
+                                else     -> floatArrayOf(0.50f, 0.625f, 0.18f, 0.012f)
+                            }
+
+                            val mouthCenterX = left + drawW * mouthSpec[0]
+                            val mouthCenterY = top + drawH * mouthSpec[1]
+                            val mouthWidth = drawW * mouthSpec[2]
+                            val mouthHeight = drawH * (0.004f + mouthSpec[3] * mouthPulse)
+
+                            p.shader = null
+                            p.style = Paint.Style.FILL
+                            p.color = Color.argb(145, 5, 4, 7)
+                            canvas.drawOval(
+                                RectF(
+                                    mouthCenterX - mouthWidth / 2f,
+                                    mouthCenterY - mouthHeight / 2f,
+                                    mouthCenterX + mouthWidth / 2f,
+                                    mouthCenterY + mouthHeight / 2f
+                                ), p
+                            )
+
+                            p.style = Paint.Style.STROKE
+                            p.strokeWidth = 1.3f
+                            p.color = Color.argb(150, 190, 195, 205)
+                            canvas.drawArc(
+                                RectF(
+                                    mouthCenterX - mouthWidth / 2f,
+                                    mouthCenterY - mouthHeight,
+                                    mouthCenterX + mouthWidth / 2f,
+                                    mouthCenterY + mouthHeight,
+                                ),
+                                8f, 164f, false, p
+                            )
+                        }
 
             p.style = Paint.Style.STROKE
             p.strokeWidth = 2.5f
-            p.color = Color.argb((100 + pulse * 100).toInt(), 255, 25, 35)
+            p.color = accentColor((100 + pulse * 100).toInt())
             canvas.drawRoundRect(
                 RectF(left - 8f, top - 8f, left + drawW + 8f, top + drawH + 8f),
                 18f, 18f, p
@@ -305,13 +337,13 @@ class UltronDashboard(context: android.content.Context) : View(context) {
         p.style = Paint.Style.FILL
         text(canvas, activeAgentId.uppercase(), 55f, 85f, 36f, white, true)
         text(canvas, "ARTIFICIAL INTELLIGENCE", 58f, 112f, 15f, Color.rgb(145, 145, 155))
-        text(canvas, "SYSTEM ONLINE", 58f, 145f, 14f, red, true)
+        text(canvas, "SYSTEM ONLINE", 58f, 145f, 14f, accent, true)
 
-        text(canvas, "NEURAL CORE ACTIVE", 1230f, 100f, 17f, red, true)
+        text(canvas, "NEURAL CORE ACTIVE", 1230f, 100f, 17f, accent, true)
         text(canvas, "FACIAL INTERFACE", 1230f, 132f, 14f, white)
         text(canvas, "VOICE SYSTEM READY", 1230f, 164f, 14f, Color.rgb(145, 145, 155))
 
-        text(canvas, "I AM ${activeAgentId.uppercase()}", 700f, 845f, 25f, red, true)
+        text(canvas, "I AM ${activeAgentId.uppercase()}", 700f, 845f, 25f, accent, true)
         text(canvas, "LISTENING  •  THINKING  •  RESPONDING",
             560f, 875f, 15f, Color.rgb(160, 150, 155))
 
