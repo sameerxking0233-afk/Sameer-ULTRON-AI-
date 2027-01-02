@@ -222,11 +222,16 @@ class UltronApiClient(
             }
 
             val audio = connection.inputStream.use { it.readBytes() }
-            if (audio.size < 3 ||
-                audio[0] != 'I'.code.toByte() ||
-                audio[1] != 'D'.code.toByte() ||
-                audio[2] != '3'.code.toByte()
-            ) {
+            val hasId3Header = audio.size >= 3 &&
+                audio[0] == 'I'.code.toByte() &&
+                audio[1] == 'D'.code.toByte() &&
+                audio[2] == '3'.code.toByte()
+
+            val hasMpegFrameSync = audio.size >= 2 &&
+                (audio[0].toInt() and 0xFF) == 0xFF &&
+                (audio[1].toInt() and 0xE0) == 0xE0
+
+            if (!hasId3Header && !hasMpegFrameSync) {
                 throw IOException("ElevenLabs से सही MP3 ऑडियो नहीं मिला")
             }
             return audio
